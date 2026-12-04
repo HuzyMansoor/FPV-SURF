@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  Color,
   DirectionalLight,
   FogExp2,
   MathUtils,
@@ -71,6 +72,19 @@ export class SkySystem {
     this.sun.position.copy(camera.position).addScaledVector(this.sunDirection, 1000);
   }
 
+  /**
+   * PHASE 1 ONLY: underwater tint (dense coloured fog, no sky) so the wave can
+   * be inspected from below. Pass null to restore. Replaced in Phase 5.
+   */
+  setUnderwater(tint: { color: string; density: number } | null): void {
+    this.underwater = tint;
+    this.sky.visible = tint === null;
+    this.scene.background = tint ? new Color(tint.color) : null;
+    this.applyParams();
+  }
+
+  private underwater: { color: string; density: number } | null = null;
+
   get environment(): Texture | null {
     return this.envTarget?.texture ?? null;
   }
@@ -97,8 +111,8 @@ export class SkySystem {
     const sunUp = MathUtils.smoothstep(c.sunElevation, -2, 6);
     this.sun.intensity = c.sunIntensity * sunUp;
     this.ambient.intensity = c.ambientIntensity * (0.25 + 0.75 * sunUp);
-    this.fog.color.set(c.fogColor);
-    this.fog.density = c.fogDensity;
+    this.fog.color.set(this.underwater?.color ?? c.fogColor);
+    this.fog.density = this.underwater?.density ?? c.fogDensity;
   }
 
   private scheduleEnvRebuild(): void {

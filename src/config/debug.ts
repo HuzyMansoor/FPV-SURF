@@ -5,7 +5,7 @@ export const debugConfig = defineSection(
   'Debug',
   {
     showPerf: true,
-    showGrid: true,
+    showGrid: false,
     /** Grid cell size (m). Gives the flat placeholder ocean a sense of speed and scale. */
     gridCell: 10,
     showAxes: true,

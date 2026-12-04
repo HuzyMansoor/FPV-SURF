@@ -39,6 +39,21 @@ export class DebugPanel {
     for (const section of ALL_SECTIONS) onConfigChange(section, () => this.pane.refresh());
   }
 
+  /** Adds a button to the "Checks" folder. */
+  addCheck(title: string, run: () => string): void {
+    if (!this.checks) {
+      this.checks = this.pane.addFolder({ title: 'Checks', expanded: true });
+      this.checks.addBinding(this.checkResult, 'text', { readonly: true, multiline: true, rows: 6, label: 'result' });
+    }
+    this.checks.addButton({ title }).on('click', () => {
+      this.checkResult.text = run();
+      this.pane.refresh();
+    });
+  }
+
+  private checks: FolderApi | null = null;
+  private readonly checkResult = { text: '' };
+
   get visible(): boolean {
     return !this.pane.hidden;
   }

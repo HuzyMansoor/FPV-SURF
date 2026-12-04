@@ -3,10 +3,25 @@ import { simConfig } from './sim';
 import { renderConfig } from './render';
 import { cameraConfig, freeCamConfig } from './camera';
 import { skyConfig } from './sky';
-import { oceanConfig } from './ocean';
+import { oceanConfig, underwaterConfig } from './ocean';
+import { swellConfig } from './swell';
+import { pointBreakConfig } from './pointBreak';
+import { probeConfig } from './probe';
 import { debugConfig } from './debug';
 
-export { simConfig, renderConfig, cameraConfig, freeCamConfig, skyConfig, oceanConfig, debugConfig };
+export {
+  simConfig,
+  renderConfig,
+  cameraConfig,
+  freeCamConfig,
+  skyConfig,
+  oceanConfig,
+  underwaterConfig,
+  swellConfig,
+  pointBreakConfig,
+  probeConfig,
+  debugConfig,
+};
 
 /** Every config section, in debug-panel order. */
 export const ALL_SECTIONS: readonly ConfigSection[] = [
@@ -14,8 +29,12 @@ export const ALL_SECTIONS: readonly ConfigSection[] = [
   renderConfig,
   cameraConfig,
   freeCamConfig,
-  skyConfig,
+  swellConfig,
+  pointBreakConfig,
   oceanConfig,
+  underwaterConfig,
+  skyConfig,
+  probeConfig,
   debugConfig,
 ];
 

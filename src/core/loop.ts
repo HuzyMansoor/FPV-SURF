@@ -47,6 +47,14 @@ export class FixedStepLoop {
     return this.tick * this.dt;
   }
 
+  /**
+   * Time the renderer should show for interpolation factor `alpha`: between
+   * the previous tick and the current one, matching interpolated bodies.
+   */
+  renderTime(alpha: number): number {
+    return (this.tick - 1 + alpha) * this.dt;
+  }
+
   /** Call once per rendered frame with a timestamp in ms. */
   frame(nowMs: number): FrameResult {
     const s = this.settings;
