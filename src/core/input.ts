@@ -24,6 +24,9 @@ export class Input {
   private lookY = 0;
   private wheelSteps = 0;
   private locked = false;
+  /** Set when the browser refused pointer lock (e.g. a sandboxed frame): look by dragging instead. */
+  private lockRefused = false;
+  private dragging = false;
   private readonly disposers: Array<() => void> = [];
 
   constructor(private readonly lockTarget: HTMLElement) {
@@ -31,7 +34,11 @@ export class Input {
     this.listen<KeyboardEvent>(window, 'keydown', (e) => this.onKeyDown(e));
     this.listen<KeyboardEvent>(window, 'keyup', (e) => this.keysDown.delete(e.code));
     this.listen<MouseEvent>(lockTarget, 'mousedown', (e) => this.onMouseDown(e));
-    this.listen<MouseEvent>(window, 'mouseup', (e) => this.buttonsDown.delete(e.button));
+    this.listen<MouseEvent>(window, 'mouseup', (e) => {
+      this.buttonsDown.delete(e.button);
+      if (e.button === 0) this.dragging = false;
+    });
+    this.listen(document, 'pointerlockerror', () => (this.lockRefused = true));
     this.listen<MouseEvent>(window, 'mousemove', (e) => this.onMouseMove(e));
     this.listen<WheelEvent>(lockTarget, 'wheel', (e) => this.onWheel(e), { passive: false });
     this.listen(lockTarget, 'contextmenu', (e) => e.preventDefault());
@@ -79,6 +86,11 @@ export class Input {
     return this.locked;
   }
 
+  /** True when looking works by dragging because pointer lock was refused. */
+  get isDragLook(): boolean {
+    return this.lockRefused;
+  }
+
   // ---- frame bookkeeping -------------------------------------------------
 
   endTick(): void {
@@ -103,8 +115,12 @@ export class Input {
   requestPointerLock(): void {
     if (this.locked) return;
     // Some browsers return a promise that rejects (e.g. if called too soon after exit); others return void.
-    const result: unknown = this.lockTarget.requestPointerLock();
-    if (result instanceof Promise) result.catch(() => undefined);
+    try {
+      const result: unknown = this.lockTarget.requestPointerLock();
+      if (result instanceof Promise) result.catch(() => (this.lockRefused = true));
+    } catch {
+      this.lockRefused = true;
+    }
   }
 
   dispose(): void {
@@ -146,7 +162,10 @@ export class Input {
   private onMouseDown(e: MouseEvent): void {
     if (!this.locked) {
       // First click only captures the mouse; it is not a game input.
-      if (e.button === 0) this.requestPointerLock();
+      if (e.button === 0) {
+        if (this.lockRefused) this.dragging = true;
+        else this.requestPointerLock();
+      }
       return;
     }
     this.buttonsDown.add(e.button);
@@ -154,7 +173,7 @@ export class Input {
   }
 
   private onMouseMove(e: MouseEvent): void {
-    if (!this.locked) return;
+    if (!this.locked && !this.dragging) return;
     this.lookX += e.movementX;
     this.lookY += e.movementY;
   }

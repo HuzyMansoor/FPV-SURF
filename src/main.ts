@@ -97,7 +97,9 @@ const loop = new FixedStepLoop(simConfig.values, (dt) => {
 // ---- debug panel (dev builds only) ----------------------------------------
 
 const monitors: Monitors = { position: '', speed: 0, nextSet: '', probe: '', field: '' };
-const panel = import.meta.env.DEV ? new DebugPanel(monitors) : null;
+/** Dev server, or a production build made with `npm run build:debug` (for playtest builds). */
+const DEBUG_UI = import.meta.env.DEV || import.meta.env['VITE_DEBUG_UI'] === '1';
+const panel = DEBUG_UI ? new DebugPanel(monitors) : null;
 let renderT = 0;
 if (panel) {
   const check = new MeshCheck(renderer, ocean);
@@ -171,6 +173,6 @@ renderer.setAnimationLoop((now: number) => {
 });
 
 // Dev-only handle for console poking and automated smoke tests. Stripped from production builds.
-if (import.meta.env.DEV) {
+if (DEBUG_UI) {
   Object.assign(window, { __fpv: { camera, freeCam, loop, renderer, scene, waves, sampleWave, probe, monitors, config: { ...configModule } } });
 }
