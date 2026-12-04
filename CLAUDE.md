@@ -1,7 +1,7 @@
 # FPV SURF — first-person surfing game
 
 - **Spec:** `docs/GAME_SPEC.md` is the source of truth. Read the relevant sections before any work.
-- **Current phase:** Phase 0 (update this line when I approve a phase).
+- **Current phase:** Phase 1 — not started; Phase 0 approved 2026-12-04 (update this line when I approve a phase).
 - **Stack:** Vite + TypeScript (strict) + Three.js. `npm run dev` to run; `npx tsc --noEmit` must pass before you say anything is done.
 - **Working rules:**
   - One phase at a time. Don't start the next phase without my approval.
