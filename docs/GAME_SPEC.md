@@ -1,6 +1,6 @@
-# LINEUP — First-Person Surfing Game: Full Spec
+# FPV SURF — First-Person Surfing Game: Full Spec
 
-> Working title. This document is the source of truth for the game. Build it phase by phase (Section 16). Do not start a phase until the previous one meets its acceptance criteria and I have signed off.
+> This document is the source of truth for the game. Build it phase by phase (Section 16). Do not start a phase until the previous one meets its acceptance criteria and I have signed off.
 
 ---
 
@@ -100,13 +100,23 @@ Parameters along the crest (`s` = distance along crest):
 The cross-section is a 2D profile (trough → face → crest → lip) interpolated between keyframe profiles per phase, swept along the crest line. The lip must curl, and the barrel must be a real hollow space the player can be inside.
 
 ### 4.4 Single source of truth: `sampleWave()`
+A curling lip is an overhang: under it, one (x, z) has several water surfaces (trough, face, lip underside). A heightfield cannot represent that, so the wave is defined in **wave space** — `s` (distance along the crest) and `u` (arc length along the cross-section profile) — and both the mesh and the physics are generated from that same profile. Two queries expose it:
+
 ```ts
+// Lowest water surface at (x, z): floating, paddling, far field, audio, spray.
 sampleWave(x, z, t) → {
   height, normal, flowVelocity, phase,
   isInsideTube, foamAmount, distanceToLip
 }
+
+// Full 3D query for anything that can be under the lip (board, rider, camera, AI, barrel audio).
+sampleWavePoint(x, y, z, t) → {
+  isInsideWater, isInsideTube, nearestSurfacePoint, normal,
+  signedDistance, flowVelocity, phase, foamAmount, distanceToLip, s, u
+}
 ```
-- Board physics, surfer, AI, audio, and spray all query this.
+- `sampleWave()` and `sampleWavePoint()` both live in `src/ocean/waveField.ts` and read the same wave-space profile. Nothing else computes wave geometry.
+- Board physics, surfer, AI, audio, and spray all query these.
 - The rendered mesh **must** match it. Build a debug **wave probe** that draws sampled height/normal at the cursor and at the board, overlaid on the mesh, so mismatches are visible.
 - Flow velocity matters: water moves up the face toward the lip. That's what pulls a surfer up the face and over the falls.
 

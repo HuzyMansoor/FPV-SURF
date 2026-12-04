@@ -1,4 +1,4 @@
-# LINEUP — first-person surfing game
+# FPV SURF — first-person surfing game
 
 - **Spec:** `docs/GAME_SPEC.md` is the source of truth. Read the relevant sections before any work.
 - **Current phase:** Phase 0 (update this line when I approve a phase).
@@ -6,6 +6,6 @@
 - **Working rules:**
   - One phase at a time. Don't start the next phase without my approval.
   - All tunables live in `src/config/` and are exposed in the debug panel.
-  - `sampleWave()` in `src/ocean/waveField.ts` is the only source of wave truth. Physics, AI, audio, and spray never compute wave height any other way.
+  - `sampleWave()` / `sampleWavePoint()` in `src/ocean/waveField.ts` are the only source of wave truth (spec §4.4). Physics, AI, audio, and spray never compute wave geometry any other way.
   - Log design decisions not covered by the spec in `docs/DECISIONS.md`.
   - End each phase with: what was built, how to test, what's tunable, known issues, and an honest pass/fail on the acceptance criteria.
