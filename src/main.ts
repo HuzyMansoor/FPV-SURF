@@ -16,7 +16,7 @@ import { Input } from './core/input';
 import { FreeCam } from './camera/freeCam';
 import { SkySystem } from './world/sky';
 import { OceanSurface } from './ocean/oceanSurface';
-import { initWaveModel, sampleWave } from './ocean/waveField';
+import { initWaveModel, makeWavePointSample, sampleWave, sampleWavePoint } from './ocean/waveField';
 import { makeFieldSample } from './ocean/nearshoreField';
 import type { SwellSet } from './ocean/swell';
 import { Terrain } from './world/terrain';
@@ -96,7 +96,8 @@ const loop = new FixedStepLoop(simConfig.values, (dt) => {
 
 // ---- debug panel (dev builds only) ----------------------------------------
 
-const monitors: Monitors = { position: '', speed: 0, nextSet: '', probe: '', field: '' };
+const monitors: Monitors = { position: '', speed: 0, nextSet: '', probe: '', camera: '', field: '' };
+const camSample = makeWavePointSample();
 /** Dev server, or a production build made with `npm run build:debug` (for playtest builds). */
 const DEBUG_UI = import.meta.env.DEV || import.meta.env['VITE_DEBUG_UI'] === '1';
 const panel = DEBUG_UI ? new DebugPanel(monitors) : null;
@@ -112,10 +113,43 @@ if (panel) {
     console.info('[mesh check]\n' + text);
     return text;
   });
+  panel.addCheck('Jump to next set (watch it peel)', () => {
+    const f = waves.field;
+    const tauPeak = f.sample(f.peakX, f.peakZ, fieldTmp).tau;
+    const now = loop.simTime;
+    // setsBetween returns every set overlapping the window, the one already arriving included: take the first still ahead.
+    const sets = waves.schedule.setsBetween(now - tauPeak, now - tauPeak + 5000, setTmp);
+    // A set's first big waves reach the takeoff about a quarter of the way through its window.
+    const s = sets.find((c) => c.start + tauPeak + 0.25 * c.duration - JUMP_LEAD > now + 1);
+    if (!s) return 'no set scheduled';
+    const tArrive = s.start + tauPeak + 0.25 * s.duration;
+    loop.jumpTo(tArrive - JUMP_LEAD);
+    const vp = breakViewpoint();
+    freeCam.teleport(vp, Math.atan2(-(f.peakX - vp.x), -(f.peakZ - vp.z)), -0.25);
+    return `jumped to t=${(tArrive - JUMP_LEAD).toFixed(0)} s: ${s.waves} waves, ${waves.schedule.faceFt(s).toFixed(1)} ft`;
+  });
   panel.addCheck('Teleport to lineup', () => {
     freeCam.teleport(new Vector3(waves.field.peakX + 140, 3, waves.field.peakZ - 20), 0.35, -0.05);
     return 'teleported';
   });
+}
+
+/** Seconds before the set's first big wave reaches the takeoff that the jump lands. */
+const JUMP_LEAD = 8;
+/**
+ * Viewpoint for watching a set peel: 8 m up, 25 m seaward of the takeoff and 35 m to its
+ * downline side (the side where the peel distance s grows), so the wave peels toward the camera.
+ */
+function breakViewpoint(): Vector3 {
+  const f = waves.field;
+  const p = f.sample(f.peakX, f.peakZ, fieldTmp);
+  const kLen = Math.hypot(p.kx, p.kz) || 1;
+  const khx = p.kx / kLen;
+  const khz = p.kz / kLen;
+  const sPlus = f.sample(f.peakX - khz * 35, f.peakZ + khx * 35, fieldTmp).s;
+  const sMinus = f.sample(f.peakX + khz * 35, f.peakZ - khx * 35, fieldTmp).s;
+  const side = sPlus >= sMinus ? 1 : -1;
+  return new Vector3(f.peakX - khx * 25 - khz * 35 * side, 8, f.peakZ - khz * 25 + khx * 35 * side);
 }
 
 function nextSetText(t: number): string {
@@ -156,8 +190,12 @@ renderer.setAnimationLoop((now: number) => {
   monitors.nextSet = nextSetText(renderT);
   const ps = probe.sample;
   monitors.probe = probe.hit
-    ? `h ${ps.height.toFixed(2)} m  depth ${ps.depth.toFixed(1)} m  phase ${ps.phase.toFixed(2)}  flow ${ps.flowVelocity.length().toFixed(2)} m/s  @${probe.distance.toFixed(0)} m`
+    ? `y ${probe.point.y.toFixed(2)} m  depth ${probe.column.depth.toFixed(1)} m  phase ${ps.phase.toFixed(2)}  foam ${ps.foamAmount.toFixed(2)}  flow ${ps.flowVelocity.length().toFixed(1)} m/s\n` +
+      `s ${ps.s.toFixed(0)} m  u ${ps.u.toFixed(1)} m  lip ${Number.isFinite(ps.distanceToLip) ? ps.distanceToLip.toFixed(1) + ' m' : '—'}  @${probe.distance.toFixed(0)} m`
     : 'no hit';
+  const cs = camSample;
+  sampleWavePoint(p.x, p.y, p.z, renderT, cs);
+  monitors.camera = `${cs.isInsideWater ? 'IN WATER' : cs.isInsideTube ? 'IN THE TUBE' : 'air'}  d ${cs.signedDistance.toFixed(2)} m  phase ${cs.phase.toFixed(2)}`;
   monitors.field = `${waves.field.nx}×${waves.field.nz} cells, built in ${waves.field.buildMs.toFixed(0)} ms`;
 
   perf.update({
@@ -174,5 +212,5 @@ renderer.setAnimationLoop((now: number) => {
 
 // Dev-only handle for console poking and automated smoke tests. Stripped from production builds.
 if (DEBUG_UI) {
-  Object.assign(window, { __fpv: { camera, freeCam, loop, renderer, scene, waves, sampleWave, probe, monitors, config: { ...configModule } } });
+  Object.assign(window, { __fpv: { camera, freeCam, loop, renderer, scene, waves, sampleWave, sampleWavePoint, probe, monitors, config: { ...configModule } } });
 }

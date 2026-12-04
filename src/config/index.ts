@@ -7,6 +7,7 @@ import { oceanConfig, underwaterConfig } from './ocean';
 import { swellConfig } from './swell';
 import { pointBreakConfig } from './pointBreak';
 import { probeConfig } from './probe';
+import { breakingConfig } from './breaking';
 import { debugConfig } from './debug';
 
 export {
@@ -20,6 +21,7 @@ export {
   swellConfig,
   pointBreakConfig,
   probeConfig,
+  breakingConfig,
   debugConfig,
 };
 
@@ -31,6 +33,7 @@ export const ALL_SECTIONS: readonly ConfigSection[] = [
   freeCamConfig,
   swellConfig,
   pointBreakConfig,
+  breakingConfig,
   oceanConfig,
   underwaterConfig,
   skyConfig,

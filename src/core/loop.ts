@@ -43,6 +43,11 @@ export class FixedStepLoop {
   }
 
   /** Sim time (s). Ticks × dt, never a running float sum. */
+  /** Debug: move sim time (e.g. to just before a set). Bodies are not re-simulated. */
+  jumpTo(t: number): void {
+    this.tick = Math.max(0, Math.round(t / this.dt));
+  }
+
   get simTime(): number {
     return this.tick * this.dt;
   }

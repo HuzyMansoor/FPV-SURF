@@ -11,20 +11,24 @@ import {
   type Scene,
 } from 'three';
 import { probeConfig } from '../config';
-import { makeWaveSample, sampleWave, type WaveSample } from '../ocean/waveField';
+import { makeWavePointSample, makeWaveSample, sampleWave, sampleWavePoint, type WavePointSample, type WaveSample } from '../ocean/waveField';
 
 const MIN_STEP = 0.2;
 const MAX_STEP = 25;
 const BISECT_ITERATIONS = 14;
 
 /**
- * Wave probe (spec §4.4): finds where the view ray hits the surface that
- * sampleWave() describes, and draws that point, its normal and its flow
- * velocity over the rendered mesh. If the marker floats above or sinks into
- * the mesh, the GPU and CPU wave models disagree.
+ * Wave probe (spec §4.4): finds where the view ray first enters the water
+ * that sampleWavePoint() describes (lip, face or flat water alike), and
+ * draws that point, its normal and its flow velocity over the rendered mesh.
+ * If the marker floats above or sinks into the mesh, the GPU and CPU wave
+ * models disagree.
  */
 export class WaveProbe {
-  readonly sample: WaveSample = makeWaveSample();
+  /** 3D sample at the hit point. */
+  readonly sample: WavePointSample = makeWavePointSample();
+  /** Lowest-surface sample under the hit point (height, depth). */
+  readonly column: WaveSample = makeWaveSample();
   hit = false;
   readonly point = new Vector3();
   distance = 0;
@@ -33,7 +37,7 @@ export class WaveProbe {
   private readonly normalLine: Line;
   private readonly flowArrow = new ArrowHelper(new Vector3(1, 0, 0), new Vector3(), 1, 0xffd400, 0.3, 0.15);
   private readonly dir = new Vector3();
-  private readonly tmp = makeWaveSample();
+  private readonly tmp = makeWavePointSample();
   private readonly crosshair = document.createElement('div');
 
   constructor(scene: Scene) {
@@ -73,31 +77,34 @@ export class WaveProbe {
     const o = camera.position;
     camera.getWorldDirection(this.dir);
     const d = this.dir;
-    const gap = (s: number): number => o.y + d.y * s - sampleWave(o.x + d.x * s, o.z + d.z * s, t, this.tmp).height;
+    // Signed distance along the ray: positive in air. Step by a fraction of it (sphere tracing, clamped).
+    const at = (s: number): WavePointSample => sampleWavePoint(o.x + d.x * s, o.y + d.y * s, o.z + d.z * s, t, this.tmp);
     let s0 = 0;
-    let g0 = gap(0);
-    const above = g0 > 0;
+    let p0 = at(0);
+    const startWet = p0.isInsideWater;
+    let g0 = Math.abs(p0.signedDistance);
     while (s0 < maxDist) {
-      const step = Math.min(MAX_STEP, Math.max(MIN_STEP, Math.abs(g0) * 0.5));
+      const step = Math.min(MAX_STEP, Math.max(MIN_STEP, g0 * 0.5));
       const s1 = Math.min(maxDist, s0 + step);
-      const g1 = gap(s1);
-      if (g1 > 0 !== above) {
+      p0 = at(s1);
+      if (p0.isInsideWater !== startWet) {
         let lo = s0;
         let hi = s1;
         for (let i = 0; i < BISECT_ITERATIONS; i++) {
           const mid = 0.5 * (lo + hi);
-          if (gap(mid) > 0 === above) lo = mid;
+          if (at(mid).isInsideWater === startWet) lo = mid;
           else hi = mid;
         }
         this.distance = 0.5 * (lo + hi);
         this.point.copy(o).addScaledVector(d, this.distance);
-        sampleWave(this.point.x, this.point.z, t, this.sample);
-        this.point.y = this.sample.height;
+        sampleWavePoint(this.point.x, this.point.y, this.point.z, t, this.sample);
+        this.point.copy(this.sample.nearestSurfacePoint);
+        sampleWave(this.point.x, this.point.z, t, this.column);
         return true;
       }
       if (s1 >= maxDist) break;
       s0 = s1;
-      g0 = g1;
+      g0 = Math.abs(p0.signedDistance);
     }
     return false;
   }

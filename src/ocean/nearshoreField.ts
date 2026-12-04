@@ -1,6 +1,11 @@
 import { fastMarch } from './fastMarching';
 import { deepGroupVelocity, groupVelocity, shoalingCoefficient, wavenumber } from './dispersion';
 
+/** Cells deeper than this never break, even in a storm cleanup set (m). Shared with the breaking model. */
+export const BREAK_MAX_DEPTH = 14;
+/** Smoothing passes on the readiness field L before taking its gradient. */
+const READINESS_SMOOTHING = 2;
+
 /** Depth below which cells are treated as this depth (land, swash). */
 const MIN_DEPTH = 0.3;
 /** Inflow-edge cells shallower than this are not seeded (they get marched values). */
@@ -33,10 +38,16 @@ export interface FieldSample {
   /** Combined shoaling × refraction amplitude factor. */
   k: number;
   depth: number;
+  /** Break readiness ln(2K/h): a crest of deep amplitude A breaks where ln A + L = ln γ. */
+  l: number;
+  lx: number;
+  lz: number;
+  /** Distance along the crest from the takeoff ray (m), for the peel. */
+  s: number;
 }
 
 export function makeFieldSample(): FieldSample {
-  return { phi: 0, kx: 0, kz: 0, tau: 0, k: 1, depth: 0 };
+  return { phi: 0, kx: 0, kz: 0, tau: 0, k: 1, depth: 0, l: 0, lx: 0, lz: 0, s: 0 };
 }
 
 /**
@@ -46,6 +57,7 @@ export function makeFieldSample(): FieldSample {
  *
  *  grid0 = (phase φ, ∂φ/∂x, ∂φ/∂z, group travel time τ)
  *  grid1 = (amplitude factor K, depth, ∂τ/∂x, ∂τ/∂z)
+ *  grid2 = (readiness L = ln(2K/h), ∂L/∂x, ∂L/∂z, along-crest distance S)
  *
  * Outside the grid, values are extrapolated linearly from the nearest edge
  * using the stored gradients: continuous everywhere, and equal to a plain
@@ -59,6 +71,10 @@ export class NearshoreField {
   readonly cell: number;
   readonly grid0: Float32Array;
   readonly grid1: Float32Array;
+  readonly grid2: Float32Array;
+  /** Phase range over cells that can break (depth < BREAK_MAX_DEPTH): bounds the crests that need break state. */
+  readonly breakPhiMin: number;
+  readonly breakPhiMax: number;
   /** Refraction factor at the lineup, used to calibrate face heights. */
   readonly peakKr: number;
   readonly peakX: number;
@@ -140,6 +156,21 @@ export class NearshoreField {
     this.grid0 = g0;
     this.grid1 = g1;
 
+    // Readiness L = ln(2K/h). r = A·e^L/γ is (unbroken amplitude)/(breaking cap) for a crest of deep amplitude A.
+    const lGrid = new Float64Array(n);
+    let phiMin = Infinity;
+    let phiMax = -Infinity;
+    for (let i = 0; i < n; i++) {
+      lGrid[i] = Math.log((2 * g1[i * 4]!) / Math.max(depth[i]!, MIN_DEPTH));
+      if (depth[i]! < BREAK_MAX_DEPTH) {
+        phiMin = Math.min(phiMin, phi[i]!);
+        phiMax = Math.max(phiMax, phi[i]!);
+      }
+    }
+    for (let p = 0; p < READINESS_SMOOTHING; p++) smoothInterior(lGrid, nx, nz);
+    this.breakPhiMin = phiMin;
+    this.breakPhiMax = phiMax;
+
     // Lineup: at the tip's x, the first cell (walking offshore from land) deeper than 2.5 m.
     let peakIz = 0;
     const tipIx = Math.min(nx - 1, Math.max(0, Math.round((inp.lineupX - inp.minX) / cell)));
@@ -153,6 +184,40 @@ export class NearshoreField {
     this.peakX = inp.minX + tipIx * cell;
     this.peakZ = inp.minZ + peakIz * cell;
     this.peakKr = g1[pi * 4]! / shoalingCoefficient(omega, Math.max(depth[pi]!, MIN_DEPTH));
+
+    // Along-crest distance S: distance from the takeoff ray (the orthogonal to the crests through the lineup).
+    // Crests are perpendicular to rays, so near the break this is distance measured along a crest.
+    const seedS = new Float64Array(n).fill(NaN);
+    for (const sgn of [1, -1]) {
+      let x = this.peakX;
+      let z = this.peakZ;
+      for (let step = 0; step < 4 * (nx + nz); step++) {
+        const ix = Math.round((x - inp.minX) / cell);
+        const iz = Math.round((z - inp.minZ) / cell);
+        if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) break;
+        const i = iz * nx + ix;
+        if (sgn > 0 && depth[i]! < 0) break; // reached land
+        seedS[i] = 0;
+        const gx = g0[i * 4 + 1]!;
+        const gz = g0[i * 4 + 2]!;
+        const gl = Math.hypot(gx, gz) || 1;
+        x += (sgn * 0.5 * cell * gx) / gl;
+        z += (sgn * 0.5 * cell * gz) / gl;
+      }
+    }
+    const sGrid = fastMarch(nx, nz, cell, new Float32Array(n).fill(1), seedS);
+
+    const g2 = new Float32Array(n * 4);
+    for (let iz = 0; iz < nz; iz++) {
+      for (let ix = 0; ix < nx; ix++) {
+        const i = iz * nx + ix;
+        g2[i * 4] = lGrid[i]!;
+        g2[i * 4 + 1] = gradX(lGrid, i, ix, nx, cell);
+        g2[i * 4 + 2] = gradZ(lGrid, i, iz, nx, nz, cell);
+        g2[i * 4 + 3] = Number.isFinite(sGrid[i]!) ? sGrid[i]! : 1e4;
+      }
+    }
+    this.grid2 = g2;
     this.buildMs = performance.now() - t0;
   }
 
@@ -187,6 +252,7 @@ export class NearshoreField {
     const w11 = tx * tz;
     const g0 = this.grid0;
     const g1 = this.grid1;
+    const g2 = this.grid2;
     const lerp = (g: Float32Array, c: number): number =>
       g[i00 + c]! * w00 + g[i10 + c]! * w10 + g[i01 + c]! * w01 + g[i11 + c]! * w11;
 
@@ -198,6 +264,10 @@ export class NearshoreField {
     out.tau = lerp(g0, 3) + lerp(g1, 2) * dx + lerp(g1, 3) * dz;
     out.k = lerp(g1, 0);
     out.depth = lerp(g1, 1);
+    out.lx = lerp(g2, 1);
+    out.lz = lerp(g2, 2);
+    out.l = lerp(g2, 0) + out.lx * dx + out.lz * dz;
+    out.s = lerp(g2, 3);
     return out;
   }
 }

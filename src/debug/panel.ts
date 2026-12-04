@@ -31,7 +31,7 @@ export class DebugPanel {
     this.addFileControls();
     const live = this.pane.addFolder({ title: 'Live', expanded: true });
     for (const key of Object.keys(monitors)) {
-      live.addBinding(monitors, key, { readonly: true });
+      live.addBinding(monitors, key, key === 'probe' ? { readonly: true, multiline: true, rows: 2 } : { readonly: true });
     }
     for (const section of ALL_SECTIONS) this.addSection(section);
 

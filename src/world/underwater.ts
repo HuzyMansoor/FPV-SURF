@@ -1,6 +1,6 @@
 import type { Camera } from 'three';
 import { underwaterConfig } from '../config';
-import { makeWaveSample, sampleWave } from '../ocean/waveField';
+import { makeWavePointSample, sampleWavePoint } from '../ocean/waveField';
 import type { SkySystem } from './sky';
 
 /**
@@ -9,7 +9,7 @@ import type { SkySystem } from './sky';
  * Proper underwater rendering is Phase 5.
  */
 export class UnderwaterTint {
-  private readonly s = makeWaveSample();
+  private readonly s = makeWavePointSample();
   private under = false;
   private key = '';
 
@@ -17,8 +17,8 @@ export class UnderwaterTint {
 
   update(camera: Camera, t: number): boolean {
     const c = underwaterConfig.values;
-    const h = sampleWave(camera.position.x, camera.position.z, t, this.s).height;
-    const under = c.enabled && camera.position.y < h;
+    const p = camera.position;
+    const under = c.enabled && sampleWavePoint(p.x, p.y, p.z, t, this.s).isInsideWater;
     const key = under ? `${c.color}|${c.fogDensity}` : '';
     if (under !== this.under || key !== this.key) {
       this.sky.setUnderwater(under ? { color: c.color, density: c.fogDensity } : null);

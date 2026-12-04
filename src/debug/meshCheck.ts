@@ -13,7 +13,8 @@ import {
 } from 'three';
 import type { OceanSurface } from '../ocean/oceanSurface';
 import { waveSurfaceGlsl } from '../ocean/shaders/waveSurface.glsl';
-import { getWaveModel, makeWaveSample, sampleWave } from '../ocean/waveField';
+import { getWaveModel, makeSurfacePoint } from '../ocean/waveField';
+import { peakLodCap } from '../ocean/breaking';
 import { makeFieldSample } from '../ocean/nearshoreField';
 
 const W = 320;
@@ -30,7 +31,7 @@ export interface MeshCheckResult {
   mid: BandStats;
   far: BandStats;
   /** Location of the largest error, for investigation. */
-  worst: { x: number; z: number; meshY: number; truthY: number; depth: number; dist: number; pixel: number; restX: number; restZ: number };
+  worst: { x: number; z: number; meshY: number; truthY: number; depth: number; layers: number; dist: number; pixel: number; restX: number; restZ: number };
 }
 export interface BandStats {
   count: number;
@@ -42,7 +43,8 @@ export interface BandStats {
 /**
  * Mesh-vs-truth check (spec §4.4, §17 risk #1): renders the GPU ocean's world
  * positions into a float target and compares every pixel's height with
- * sampleWave() at the same (x, z). Any GLSL/TS drift shows up as error here.
+ * the nearest surface the CPU model puts on that vertical line (one, or
+ * several under a lip). Any GLSL/TS drift shows up as error here.
  *
  * Expected residual: triangle interpolation between vertices (grows with
  * distance as the grid coarsens) and float32 vs float64. Near-camera
@@ -130,13 +132,15 @@ export class MeshCheck {
     const near: number[] = [];
     const mid: number[] = [];
     const far: number[] = [];
-    const s = makeWaveSample();
+    const heights: number[] = [];
+    const sp = makeSurfacePoint();
+    const model = getWaveModel();
     const cp = camera.position;
     const field = getWaveModel().field;
     const fs = makeFieldSample();
     let lodFaded = 0;
     let over10cm = 0;
-    const worst = { x: 0, z: 0, meshY: 0, truthY: 0, depth: 0, dist: 0, pixel: 0, restX: 0, restZ: 0 };
+    const worst = { x: 0, z: 0, meshY: 0, truthY: 0, depth: 0, layers: 0, dist: 0, pixel: 0, restX: 0, restZ: 0 };
     let worstErr = -1;
     for (let i = 0; i < W * H; i++) {
       if (buf[i * 4 + 3]! < 0.5) continue; // no water at this pixel
@@ -146,16 +150,22 @@ export class MeshCheck {
       // Skip pixels where the grid spacing exceeds a quarter swell wavelength: the shader fades swell there by design.
       const spacingHere = rest[i * 4 + 2]!;
       field.sample(rest[i * 4]!, rest[i * 4 + 1]!, fs);
-      if (spacingHere > (0.25 * 2 * Math.PI) / Math.max(Math.hypot(fs.kx, fs.kz), 1e-6)) {
+      const lambda = (2 * Math.PI) / Math.max(Math.hypot(fs.kx, fs.kz), 1e-6);
+      // Skip where the mesh softens the wave by design: swell faded (spacing > λ/4) or crest peakedness capped.
+      if (spacingHere > 0.25 * lambda || model.surfaceAt(rest[i * 4]!, rest[i * 4 + 1]!, t, sp).kappa > peakLodCap(lambda, spacingHere)) {
         lodFaded++;
         continue;
       }
-      const err = Math.abs(y - sampleWave(x, z, t, s).height);
+      // Under a lip the column has several surfaces; the pixel must lie on one of them.
+      model.columnHeights(x, z, t, heights);
+      let truthY = heights[0]!;
+      for (const h of heights) if (Math.abs(h - y) < Math.abs(truthY - y)) truthY = h;
+      const err = Math.abs(y - truthY);
       if (err > 0.1) over10cm++;
       const d = Math.hypot(x - cp.x, z - cp.z);
       if (err > worstErr) {
         worstErr = err;
-        Object.assign(worst, { x, z, meshY: y, truthY: s.height, depth: s.depth, dist: d, pixel: i, restX: rest[i * 4]!, restZ: rest[i * 4 + 1]! });
+        Object.assign(worst, { x, z, meshY: y, truthY, depth: fs.depth, layers: heights.length, dist: d, pixel: i, restX: rest[i * 4]!, restZ: rest[i * 4 + 1]! });
       }
       (d < 50 ? near : d < 300 ? mid : far).push(err);
     }

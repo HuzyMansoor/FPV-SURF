@@ -16,7 +16,8 @@ import {
   type IUniform,
   type Scene,
 } from 'three';
-import { oceanConfig, onConfigChange } from '../config';
+import { breakingConfig, oceanConfig, onConfigChange } from '../config';
+import { MAX_CRESTS } from './breaking';
 import { CHOP_COUNT } from './chop';
 import { deepGroupVelocity } from './dispersion';
 import { makeFieldSample } from './nearshoreField';
@@ -50,6 +51,14 @@ export class OceanSurface {
     this.uniforms = {
       uField0: { value: null },
       uField1: { value: null },
+      uField2: { value: null },
+      uCrests: { value: Array.from({ length: MAX_CRESTS }, () => new Vector2()) },
+      uCrestBase: { value: 0 },
+      uCrestCount: { value: 0 },
+      uLnGamma: { value: 0 },
+      uBreak0: { value: new Vector4() },
+      uBreak1: { value: new Vector4() },
+      uBreak2: { value: new Vector2() },
       uFieldGrid: { value: new Vector3() },
       uFieldSize: { value: new Vector2() },
       uOmega: { value: 1 },
@@ -107,6 +116,7 @@ export class OceanSurface {
     (u['uCenter']!.value as Vector2).set(camera.position.x, camera.position.z);
     u['uOmega']!.value = m.omega;
     u['uOmegaT']!.value = (m.omega * t) % TWO_PI;
+    this.uploadCrests(t);
 
     // Sets whose envelope can be anywhere on the mesh right now.
     const tauCam = m.field.sample(camera.position.x, camera.position.z, this.fs).tau;
@@ -136,6 +146,39 @@ export class OceanSurface {
     });
   }
 
+  /**
+   * Break state of every crest that can be breaking now. The shader indexes
+   * crests in the wrapped frame phi − (ωt mod 2π); crest j there is absolute
+   * crest j − floor(ωt / 2π).
+   */
+  private uploadCrests(t: number): void {
+    const u = this.uniforms;
+    const m = this.model;
+    const wt = m.omega * t;
+    const wrap = Math.floor(wt / TWO_PI);
+    const wtMod = wt % TWO_PI;
+    const jLo = Math.floor((m.field.breakPhiMin - wtMod) / TWO_PI) - 1;
+    const jHi = Math.floor((m.field.breakPhiMax - wtMod) / TWO_PI) + 1;
+    const count = Math.max(0, Math.min(jHi - jLo + 1, MAX_CRESTS));
+    if (jHi - jLo + 1 > MAX_CRESTS && !this.warnedCrests) {
+      this.warnedCrests = true;
+      console.warn(`ocean: ${jHi - jLo + 1} breakable crests > MAX_CRESTS ${MAX_CRESTS}; far crests will not break on the mesh`);
+    }
+    const arr = u['uCrests']!.value as Vector2[];
+    for (let i = 0; i < count; i++) {
+      const c = m.crest(jLo + i - wrap);
+      arr[i]!.set(c.tpk - t, c.lnA);
+    }
+    u['uCrestBase']!.value = jLo;
+    u['uCrestCount']!.value = count;
+    u['uLnGamma']!.value = Math.log(oceanConfig.values.breakerIndex);
+    const b = breakingConfig.values;
+    (u['uBreak0']!.value as Vector4).set(b.peelSpeed, b.hollowness, Math.log(b.sectionRatio), b.boreIndex);
+    (u['uBreak1']!.value as Vector4).set(b.steepenTime, b.pitchTime, b.tubeTime, b.collapseTime);
+    (u['uBreak2']!.value as Vector2).set(b.peakScale, b.peakMax);
+  }
+  private warnedCrests = false;
+
   private uploadField(): void {
     const fld = this.model.field;
     const make = (data: Float32Array): DataTexture => {
@@ -148,8 +191,10 @@ export class OceanSurface {
     };
     (this.uniforms['uField0']!.value as DataTexture | null)?.dispose();
     (this.uniforms['uField1']!.value as DataTexture | null)?.dispose();
+    (this.uniforms['uField2']!.value as DataTexture | null)?.dispose();
     this.uniforms['uField0']!.value = make(fld.grid0);
     this.uniforms['uField1']!.value = make(fld.grid1);
+    this.uniforms['uField2']!.value = make(fld.grid2);
     (this.uniforms['uFieldGrid']!.value as Vector3).set(fld.minX, fld.minZ, fld.cell);
     (this.uniforms['uFieldSize']!.value as Vector2).set(fld.nx, fld.nz);
     this.uploadedVersion = this.model.fieldVersion;
