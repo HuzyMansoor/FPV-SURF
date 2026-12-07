@@ -36,7 +36,7 @@ export class Input {
     this.listen<MouseEvent>(lockTarget, 'mousedown', (e) => this.onMouseDown(e));
     this.listen<MouseEvent>(window, 'mouseup', (e) => {
       this.buttonsDown.delete(e.button);
-      if (e.button === 0) this.dragging = false;
+      if ((e.buttons & 0b011) === 0) this.dragging = false;
     });
     this.listen(document, 'pointerlockerror', () => (this.lockRefused = true));
     this.listen<MouseEvent>(window, 'mousemove', (e) => this.onMouseMove(e));
@@ -161,11 +161,17 @@ export class Input {
 
   private onMouseDown(e: MouseEvent): void {
     if (!this.locked) {
-      // First click only captures the mouse; it is not a game input.
-      if (e.button === 0) {
-        if (this.lockRefused) this.dragging = true;
-        else this.requestPointerLock();
+      if (this.lockRefused && (e.button === 0 || e.button === 2)) {
+        // Drag-look: left drag looks/steers, right drag is a held right button (free-look) that also looks.
+        this.dragging = true;
+        if (e.button === 2) {
+          this.buttonsDown.add(2);
+          this.press(this.buttonToActions.get(2));
+        }
+        return;
       }
+      // First click only captures the mouse; it is not a game input.
+      if (e.button === 0) this.requestPointerLock();
       return;
     }
     this.buttonsDown.add(e.button);

@@ -52,11 +52,19 @@ export class WaveProbe {
     document.body.appendChild(this.crosshair);
   }
 
+  private allowed = true;
+
+  /** Switch the probe off regardless of config (e.g. outside the free cam). */
+  setEnabled(on: boolean): void {
+    this.allowed = on;
+  }
+
   /** Per rendered frame at the render time the mesh was drawn with. */
   update(camera: PerspectiveCamera, t: number): void {
     const c = probeConfig.values;
-    this.crosshair.style.display = c.enabled ? '' : 'none';
-    this.hit = c.enabled && this.raycast(camera, t, c.maxDistance);
+    const on = c.enabled && this.allowed;
+    this.crosshair.style.display = on ? '' : 'none';
+    this.hit = on && this.raycast(camera, t, c.maxDistance);
     this.marker.visible = this.normalLine.visible = this.flowArrow.visible = this.hit;
     if (!this.hit) return;
 

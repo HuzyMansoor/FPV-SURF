@@ -1,7 +1,8 @@
 import { coerceParam, type ConfigSection, type ParamValue, type SectionValues } from './schema';
 import { simConfig } from './sim';
 import { renderConfig } from './render';
-import { cameraConfig, freeCamConfig } from './camera';
+import { cameraConfig, chaseCamConfig, comfortConfig, freeCamConfig } from './camera';
+import { boardConfig, catchConfig, paddleConfig, rideConfig, wipeoutConfig } from './surfer';
 import { skyConfig } from './sky';
 import { oceanConfig, underwaterConfig } from './ocean';
 import { swellConfig } from './swell';
@@ -14,7 +15,14 @@ export {
   simConfig,
   renderConfig,
   cameraConfig,
+  comfortConfig,
+  chaseCamConfig,
   freeCamConfig,
+  paddleConfig,
+  catchConfig,
+  rideConfig,
+  wipeoutConfig,
+  boardConfig,
   skyConfig,
   oceanConfig,
   underwaterConfig,
@@ -30,6 +38,13 @@ export const ALL_SECTIONS: readonly ConfigSection[] = [
   simConfig,
   renderConfig,
   cameraConfig,
+  comfortConfig,
+  paddleConfig,
+  catchConfig,
+  rideConfig,
+  wipeoutConfig,
+  boardConfig,
+  chaseCamConfig,
   freeCamConfig,
   swellConfig,
   pointBreakConfig,

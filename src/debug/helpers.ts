@@ -22,11 +22,18 @@ export class DebugHelpers {
     });
   }
 
+  private shown = true;
+
+  /** Hide everything regardless of config (e.g. outside the free cam). */
+  setVisible(on: boolean): void {
+    this.shown = on;
+  }
+
   /** Per rendered frame. Grid snaps to whole cells so it reads as fixed in the world. */
   update(camera: Camera): void {
     const c = debugConfig.values;
-    this.grid.visible = c.showGrid;
-    this.axes.visible = c.showAxes;
+    this.grid.visible = this.shown && c.showGrid;
+    this.axes.visible = this.shown && c.showAxes;
     const cell = c.gridCell;
     this.grid.position.set(
       Math.round(camera.position.x / cell) * cell,

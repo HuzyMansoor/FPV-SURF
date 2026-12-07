@@ -49,6 +49,10 @@ export interface WaveSample {
   depth: number;
   /** Distance along the crest from the takeoff (m). */
   s: number;
+  /** Local direction the swell travels (unit, horizontal; y = 0). */
+  waveDirection: Vector3;
+  /** Local crest (phase) speed of the swell (m/s). */
+  waveSpeed: number;
 }
 
 export function makeWaveSample(): WaveSample {
@@ -62,6 +66,8 @@ export function makeWaveSample(): WaveSample {
     distanceToLip: Infinity,
     depth: 0,
     s: 0,
+    waveDirection: new Vector3(0, 0, 1),
+    waveSpeed: 0,
   };
 }
 
@@ -628,6 +634,8 @@ export class WaveModel {
     out.distanceToLip = this.lipDistance(px, pz, s, x, s.y, z);
     out.depth = s.depth;
     out.s = s.s;
+    out.waveDirection.set(s.khx, 0, s.khz);
+    out.waveSpeed = this.omega / s.kLen;
     return out;
   }
 

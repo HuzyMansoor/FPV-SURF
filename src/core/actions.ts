@@ -1,7 +1,6 @@
 /**
  * Every input the game understands, as named actions. Gameplay code only ever
- * asks about actions, never raw keys (spec §3). Gameplay actions from spec §7
- * are added in the phase that implements them.
+ * asks about actions, never raw keys (spec §3).
  */
 export const ACTIONS = [
   // Debug free cam
@@ -12,7 +11,26 @@ export const ACTIONS = [
   'camUp',
   'camDown',
   'camBoost',
+  // Surfer (spec §7). Several actions share a key; the surfer's state decides which it reads.
+  'paddleLeft',
+  'paddleRight',
+  'autoPaddle',
+  'sitToggle',
+  'duckDive',
+  'popUp',
+  'weightFront',
+  'weightBack',
+  'leanLeft',
+  'leanRight',
+  'kickOut',
+  'freeLook',
+  // Keyboard look (also the steering fallback where the mouse can't be captured)
+  'lookLeft',
+  'lookRight',
+  'lookUp',
+  'lookDown',
   // Debug / meta
+  'cycleCamera',
   'toggleDebugPanel',
 ] as const;
 
@@ -24,6 +42,7 @@ export type Binding = { readonly kind: 'key'; readonly code: string } | { readon
 export type BindingMap = Record<Action, readonly Binding[]>;
 
 const key = (code: string): Binding => ({ kind: 'key', code });
+const mouse = (button: number): Binding => ({ kind: 'mouse', button });
 
 /** Defaults. No Ctrl-based bindings: Ctrl+W closes the tab (spec §3). */
 export const DEFAULT_BINDINGS: BindingMap = {
@@ -34,5 +53,22 @@ export const DEFAULT_BINDINGS: BindingMap = {
   camUp: [key('KeyE'), key('Space')],
   camDown: [key('KeyQ'), key('KeyC')],
   camBoost: [key('ShiftLeft'), key('ShiftRight')],
+  paddleLeft: [key('KeyA')],
+  paddleRight: [key('KeyD')],
+  autoPaddle: [key('KeyW')],
+  sitToggle: [key('KeyS')],
+  duckDive: [key('Space')],
+  popUp: [key('Space')],
+  weightFront: [key('KeyW')],
+  weightBack: [key('KeyS')],
+  leanLeft: [key('KeyA')],
+  leanRight: [key('KeyD')],
+  kickOut: [key('KeyX')],
+  freeLook: [mouse(2)],
+  lookLeft: [key('ArrowLeft')],
+  lookRight: [key('ArrowRight')],
+  lookUp: [key('ArrowUp')],
+  lookDown: [key('ArrowDown')],
+  cycleCamera: [key('KeyV')],
   toggleDebugPanel: [key('Backquote')],
 };

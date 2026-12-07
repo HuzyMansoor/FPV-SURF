@@ -10,7 +10,7 @@ export const breakingConfig = defineSection(
     /** 0 = spilling/mushy, 1 = throwing square barrel. */
     hollowness: 0.75,
     /** Water this much shallower than needed to break makes a section that breaks ahead of the peel. */
-    sectionRatio: 1.35,
+    sectionRatio: 1.6,
     /** Bore (whitewater) height as a fraction of depth after breaking. */
     boreIndex: 0.5,
     steepenTime: 2.5,

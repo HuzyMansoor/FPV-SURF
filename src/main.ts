@@ -10,10 +10,18 @@ import {
   type ToneMapping,
 } from 'three';
 import * as configModule from './config';
-import { cameraConfig, onConfigChange, renderConfig, simConfig } from './config';
+import { cameraConfig, comfortConfig, onConfigChange, renderConfig, simConfig } from './config';
 import { FixedStepLoop } from './core/loop';
 import { Input } from './core/input';
 import { FreeCam } from './camera/freeCam';
+import { FirstPersonRig, verticalFov } from './camera/firstPersonRig';
+import { ChaseCam } from './camera/chaseCam';
+import { Surfer } from './surfer/surfer';
+import { SurferVisual } from './surfer/body';
+import { PlayerController } from './surfer/playerController';
+import { makeIntent } from './surfer/stateMachine';
+import { TurnVignette } from './ui/vignette';
+import { insideSpawn, lineupSpawn } from './world/spawn';
 import { SkySystem } from './world/sky';
 import { OceanSurface } from './ocean/oceanSurface';
 import { initWaveModel, makeWavePointSample, sampleWave, sampleWavePoint } from './ocean/waveField';
@@ -51,6 +59,17 @@ function resize(): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, renderConfig.values.pixelRatioCap));
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(1, h);
+  setFov(0);
+}
+
+/** Config FOV is horizontal (spec §5.1); three.js wants vertical. `push` adds degrees (catch feedback). */
+let fovKey = '';
+function setFov(push: number): void {
+  const fov = verticalFov(cameraConfig.values.fov + push, camera.aspect);
+  const key = `${fov.toFixed(3)}|${camera.near}|${camera.far}|${camera.aspect}`;
+  if (key === fovKey) return;
+  fovKey = key;
+  camera.fov = fov;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -62,10 +81,10 @@ function applyRenderParams(): void {
   renderer.toneMapping = TONE_MAPPINGS[r.toneMapping] ?? ACESFilmicToneMapping;
   renderer.toneMappingExposure = r.exposure;
   const c = cameraConfig.values;
-  camera.fov = c.fov;
   camera.near = c.near;
   camera.far = c.far;
-  camera.updateProjectionMatrix();
+  fovKey = '';
+  setFov(0);
 }
 onConfigChange(renderConfig, applyRenderParams);
 onConfigChange(cameraConfig, applyRenderParams);
@@ -83,20 +102,52 @@ const helpers = new DebugHelpers(scene);
 const probe = new WaveProbe(scene);
 const perf = new PerfOverlay(renderer);
 
-// Spawn in the channel beside the takeoff, looking out to sea toward the sets (sun behind them).
+// Debug free cam starts in the channel beside the takeoff, looking out to sea toward the sets (sun behind them).
 const peak = waves.field;
 const freeCam = new FreeCam(new Vector3(peak.peakX + 140, 3, peak.peakZ - 20), 0.35, -0.05);
 
+// The surfer starts inside, to paddle out to the lineup.
+const surfer = new Surfer();
+const visual = new SurferVisual(scene);
+const controller = new PlayerController();
+const fpRig = new FirstPersonRig();
+const chaseCam = new ChaseCam();
+const vignette = new TurnVignette(app);
+const idleIntent = makeIntent();
+
+/** Which view drives the camera. Third-person and free cam are debug views (V cycles); third-person is also a comfort option. */
+type ViewMode = 'first' | 'third' | 'free';
+let viewMode: ViewMode = 'first';
+function activeView(): ViewMode {
+  return viewMode === 'first' && comfortConfig.values.thirdPerson ? 'third' : viewMode;
+}
+
+function spawnSurfer(where: 'inside' | 'lineup'): void {
+  const sp = where === 'inside' ? insideSpawn(waves) : lineupSpawn(waves);
+  surfer.spawn(sp.x, sp.z, sp.heading, loop.simTime);
+  if (where === 'lineup') surfer.enter('sitting');
+  controller.reset(sp.heading);
+  chaseCam.reset();
+}
+
 // ---- simulation -----------------------------------------------------------
 
-const loop = new FixedStepLoop(simConfig.values, (dt) => {
-  freeCam.tick(dt, input);
+const loop = new FixedStepLoop(simConfig.values, (dt, tick) => {
+  const t = tick * dt;
+  if (activeView() === 'free') {
+    freeCam.tick(dt, input);
+    idleIntent.steerYaw = idleIntent.lookYaw = surfer.body.heading;
+    surfer.tick(dt, idleIntent, t);
+  } else {
+    surfer.tick(dt, controller.tick(dt, input, surfer), t);
+  }
   input.endTick();
 });
+spawnSurfer('inside');
 
 // ---- debug panel (dev builds only) ----------------------------------------
 
-const monitors: Monitors = { position: '', speed: 0, nextSet: '', probe: '', camera: '', field: '' };
+const monitors: Monitors = { surfer: '', lastRide: '', position: '', speed: 0, nextSet: '', probe: '', camera: '', field: '' };
 const camSample = makeWavePointSample();
 /** Dev server, or a production build made with `npm run build:debug` (for playtest builds). */
 const DEBUG_UI = import.meta.env.DEV || import.meta.env['VITE_DEBUG_UI'] === '1';
@@ -113,6 +164,22 @@ if (panel) {
     console.info('[mesh check]\n' + text);
     return text;
   });
+  panel.addCheck('Respawn: paddle out from inside', () => {
+    spawnSurfer('inside');
+    viewMode = 'first';
+    return 'respawned inside: paddle out to the lineup';
+  });
+  panel.addCheck('Respawn at the lineup, next set in ~12 s', () => {
+    const f = waves.field;
+    const tauPeak = f.sample(f.peakX, f.peakZ, fieldTmp).tau;
+    const now = loop.simTime;
+    const sets = waves.schedule.setsBetween(now - tauPeak, now - tauPeak + 5000, setTmp);
+    const s = sets.find((c) => c.start + tauPeak + 0.25 * c.duration - LINEUP_LEAD > now + 1);
+    if (s) loop.jumpTo(s.start + tauPeak + 0.25 * s.duration - LINEUP_LEAD);
+    spawnSurfer('lineup');
+    viewMode = 'first';
+    return s ? `at the lineup; ${s.waves} waves, ${waves.schedule.faceFt(s).toFixed(1)} ft arriving` : 'no set scheduled';
+  });
   panel.addCheck('Jump to next set (watch it peel)', () => {
     const f = waves.field;
     const tauPeak = f.sample(f.peakX, f.peakZ, fieldTmp).tau;
@@ -124,11 +191,13 @@ if (panel) {
     if (!s) return 'no set scheduled';
     const tArrive = s.start + tauPeak + 0.25 * s.duration;
     loop.jumpTo(tArrive - JUMP_LEAD);
+    viewMode = 'free';
     const vp = breakViewpoint();
     freeCam.teleport(vp, Math.atan2(-(f.peakX - vp.x), -(f.peakZ - vp.z)), -0.25);
     return `jumped to t=${(tArrive - JUMP_LEAD).toFixed(0)} s: ${s.waves} waves, ${waves.schedule.faceFt(s).toFixed(1)} ft`;
   });
-  panel.addCheck('Teleport to lineup', () => {
+  panel.addCheck('Free cam: teleport to lineup', () => {
+    viewMode = 'free';
     freeCam.teleport(new Vector3(waves.field.peakX + 140, 3, waves.field.peakZ - 20), 0.35, -0.05);
     return 'teleported';
   });
@@ -136,6 +205,8 @@ if (panel) {
 
 /** Seconds before the set's first big wave reaches the takeoff that the jump lands. */
 const JUMP_LEAD = 8;
+/** Same for "respawn at the lineup": time to turn and paddle. */
+const LINEUP_LEAD = 12;
 /**
  * Viewpoint for watching a set peel: 8 m up, 25 m seaward of the takeoff and 35 m to its
  * downline side (the side where the peel distance s grows), so the wave peels toward the camera.
@@ -170,23 +241,45 @@ renderer.setAnimationLoop((now: number) => {
   const cpuStart = performance.now();
 
   if (input.pressedThisFrame('toggleDebugPanel')) panel?.toggle();
-  freeCam.updateFrame(input);
+  if (DEBUG_UI && input.pressedThisFrame('cycleCamera')) {
+    viewMode = viewMode === 'first' ? 'third' : viewMode === 'third' ? 'free' : 'first';
+    if (viewMode === 'free') freeCam.teleport(camera.position.clone(), controller.lookYaw, controller.lookPitch);
+    chaseCam.reset();
+  }
+  const view = activeView();
+  if (view === 'free') freeCam.updateFrame(input);
+  else controller.updateFrame(input, surfer);
 
   const frame = loop.frame(now);
   const simTime = loop.simTime;
   renderT = loop.renderTime(frame.alpha);
 
-  freeCam.applyTo(camera, frame.alpha);
+  visual.update(surfer, frame.alpha, view === 'first');
+  let push = 0;
+  if (view === 'free') freeCam.applyTo(camera, frame.alpha);
+  else if (view === 'third') chaseCam.apply(camera, surfer, visual, frame.realDt);
+  else {
+    fpRig.apply(camera, surfer, visual, controller, frame.realDt);
+    push = fpRig.fovPush;
+  }
+  setFov(push);
+  vignette.update(camera, frame.realDt);
   sky.update(camera, renderT);
   ocean.update(camera, renderT);
   underwater.update(camera, renderT);
+  // Debug helpers and the wave probe belong to the free cam; they would clutter the surfer's view.
+  helpers.setVisible(view === 'free');
   helpers.update(camera);
+  probe.setEnabled(view === 'free');
   probe.update(camera, renderT);
   renderer.render(scene, camera);
 
   const p = camera.position;
   monitors.position = `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
-  monitors.speed = Number(freeCam.speed.toFixed(2));
+  monitors.speed = Number((view === 'free' ? freeCam.speed : surfer.body.speed).toFixed(2));
+  monitors.surfer = `${surfer.describe()}  [${surfer.outcome}]`;
+  const lr = surfer.lastRide;
+  monitors.lastRide = lr.end === 'none' ? '—' : `${lr.waveTime.toFixed(1)} s on the wave (${lr.time.toFixed(1)} s up), ${lr.distance.toFixed(0)} m, top ${lr.maxSpeed.toFixed(1)} m/s, ended: ${lr.end}`;
   monitors.nextSet = nextSetText(renderT);
   const ps = probe.sample;
   monitors.probe = probe.hit
@@ -205,12 +298,17 @@ renderer.setAnimationLoop((now: number) => {
     droppedBacklog: frame.droppedBacklog,
     simTime,
     tickRate: simConfig.values.tickRate,
-    extra: `cam   ${monitors.position}  ${monitors.speed} m/s${input.isPointerLocked ? '' : '  (click to look)'}`,
+    extra: `view  ${view}  ${monitors.position}  ${monitors.speed} m/s${input.isPointerLocked ? '' : '  (click to look)'}\nsurf  ${monitors.surfer}`,
   });
   input.endFrame();
 });
 
 // Dev-only handle for console poking and automated smoke tests. Stripped from production builds.
 if (DEBUG_UI) {
-  Object.assign(window, { __fpv: { camera, freeCam, loop, renderer, scene, waves, sampleWave, sampleWavePoint, probe, monitors, config: { ...configModule } } });
+  Object.assign(window, {
+    __fpv: {
+      camera, freeCam, loop, renderer, scene, waves, sampleWave, sampleWavePoint, probe, monitors, surfer, controller, input,
+      spawnSurfer, setView: (v: ViewMode) => (viewMode = v), config: { ...configModule },
+    },
+  });
 }
