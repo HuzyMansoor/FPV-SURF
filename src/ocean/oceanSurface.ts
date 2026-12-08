@@ -37,6 +37,9 @@ const PATCH_HALF_U = 16;
 const PATCH_HALF_V = 40;
 /** The patch turns to the local wave direction when it differs by more than this (rad). */
 const PATCH_TURN = 0.1;
+/** The patch slides up to this far (m) along the wave toward where the camera looks. */
+const PATCH_LEAD = 8;
+const PATCH_LEAD_STEP = 2;
 /** The seam sits this far inside the patch, so snapping the patch to its lattice never uncovers it. */
 const PATCH_SEAM_INSET = 1;
 
@@ -56,6 +59,7 @@ export class OceanSurface {
   private uploadedVersion = -1;
   private readonly setBuf: SwellSet[] = [];
   private readonly fs = makeFieldSample();
+  private readonly lookTmp = new Vector3();
 
   constructor(
     scene: Scene,
@@ -169,7 +173,10 @@ export class OceanSurface {
       const kz = f.kz / kl;
       if (kx * ax.x + kz * ax.y < Math.cos(PATCH_TURN)) ax.set(kx, kz);
     }
-    const pu = Math.round((cx * ax.x + cz * ax.y) / PATCH_DU) * PATCH_DU;
+    // Lead toward the side you look at (in coarse steps, so the lattice only moves when you turn a lot).
+    camera.getWorldDirection(this.lookTmp);
+    const lead = Math.round((PATCH_LEAD * (this.lookTmp.x * ax.x + this.lookTmp.z * ax.y)) / PATCH_LEAD_STEP) * PATCH_LEAD_STEP;
+    const pu = Math.round((cx * ax.x + cz * ax.y + lead) / PATCH_DU) * PATCH_DU;
     const pv = Math.round((-cx * ax.y + cz * ax.x) / PATCH_DV) * PATCH_DV;
     (u['uPatchCenter']!.value as Vector2).set(ax.x * pu - ax.y * pv, ax.y * pu + ax.x * pv);
   }
@@ -398,6 +405,30 @@ uniform vec2 uCenter;
 attribute float aSpacing;
 varying vec2 vRest;
 varying float vWaterDepth;
+
+// Depth for colour only: cubic B-spline over 4x4 field cells. Bilinear depth (what the wave math uses)
+// has slope jumps at cell edges that a steep colour ramp shows as a staircase. Never used for geometry.
+float waterColorDepth(vec2 p) {
+  vec2 fi = (p - uFieldGrid.xy) / uFieldGrid.z; // node i sits at minP + i·cell (as in sampleWaveField)
+  vec2 i0 = floor(fi);
+  vec2 t = fi - i0;
+  vec2 t2 = t * t;
+  vec2 t3 = t2 * t;
+  vec2 w0 = (1.0 - 3.0 * t + 3.0 * t2 - t3) / 6.0;
+  vec2 w1 = (4.0 - 6.0 * t2 + 3.0 * t3) / 6.0;
+  vec2 w2 = (1.0 + 3.0 * t + 3.0 * t2 - 3.0 * t3) / 6.0;
+  vec2 w3 = t3 / 6.0;
+  float wx[4] = float[4](w0.x, w1.x, w2.x, w3.x);
+  float wz[4] = float[4](w0.y, w1.y, w2.y, w3.y);
+  float d = 0.0;
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+      ivec2 c = clamp(ivec2(i0) + ivec2(i - 1, j - 1), ivec2(0), uFieldSize - 1);
+      d += wx[i] * wz[j] * texelFetch(uField1, c, 0).y;
+    }
+  }
+  return d;
+}
 varying float vWaveY;
 varying vec3 vWorldPos;
 varying vec3 vFoamBendCrest;
@@ -419,7 +450,7 @@ vec3 tx = vec3(eps + wx.x - w0.x, wx.y - w0.y, wx.z - w0.z);
 vec3 tz = vec3(wz.x - w0.x, wz.y - w0.y, eps + wz.z - w0.z);
 vec3 objectNormal = normalize(cross(tz, tx));
 vec3 waterPos = vec3(restPos.x + w0.x, w0.y, restPos.y + w0.z);
-vWaterDepth = wDepth;
+vWaterDepth = waterColorDepth(restPos);
 vWaveY = w0.y - uSeaLevel;
 vWorldPos = waterPos;
 `;
@@ -476,7 +507,7 @@ vec2 waterRippleSlope(vec2 p, float t) {
   vec2 q = p * 1.1 + vec2(0.9, 0.4) * t;
   float e = 0.15;
   float n0 = waterNoiseLayer(q);
-  g += 0.9 * vec2(waterNoiseLayer(q + vec2(e, 0.0)) - n0, waterNoiseLayer(q + vec2(0.0, e)) - n0) / e * 0.35;
+  g += vec2(waterNoiseLayer(q + vec2(e, 0.0)) - n0, waterNoiseLayer(q + vec2(0.0, e)) - n0) / e * 0.15;
   float paws = 0.35 + 0.9 * waterNoise(p * 0.045 + vec2(0.03, 0.02) * t);
   return g * paws;
 }
@@ -536,8 +567,15 @@ vec3 irr = ambientLightColor;
   irr += getIBLIrradiance(wN);
 #endif
 
-// Water body: depth colour lit by sky and (wrapped) sun; light scatters inside the water.
-vec3 body = diffuseColor.rgb * RECIPROCAL_PI * (irr + sunC * (0.35 + 0.65 * max(NdL, 0.0)));
+// Water body: depth colour lit by sky and sun from above; the light scatters inside the water, so it
+// barely depends on the surface slope (mostly an "up" normal: also hides the 5 m field cells' slope jumps).
+vec3 upV = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
+vec3 irrUp = ambientLightColor;
+#ifdef USE_ENVMAP
+  irrUp += getIBLIrradiance(upV);
+#endif
+vec3 bodyLight = mix(irrUp + sunC * (0.35 + 0.65 * max(dot(upV, sunL), 0.0)), irr + sunC * (0.35 + 0.65 * max(NdL, 0.0)), 0.25);
+vec3 body = diffuseColor.rgb * RECIPROCAL_PI * bodyLight;
 
 // Light through thin water: crest tops and the lip, strongest looking toward the sun.
 float foamA = clamp(vFoamBendCrest.x, 0.0, 1.0);

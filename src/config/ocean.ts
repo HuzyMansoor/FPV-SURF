@@ -98,12 +98,12 @@ export const waterLookConfig = defineSection(
     rippleStrength: 0.35,
     rippleScale: 1,
     /** Ripples fade out by this distance (m) to avoid shimmer. */
-    rippleDistance: 160,
+    rippleDistance: 90,
     /** Light through thin water (lip, crest tops): strongest when the sun is behind the wave. */
     glowColor: '#38d6a4',
-    glowStrength: 2.2,
+    glowStrength: 5,
     /** Higher = glow only when looking almost straight at the sun through the water. */
-    glowFocus: 3,
+    glowFocus: 2,
     foamColor: '#eef4f2',
     /** Foam texture scale (1 = default size of foam patches). */
     foamScale: 1,
