@@ -21,6 +21,8 @@ const FREE_LOOK_RETURN = 0.3;
  * Start-of-session look pitch (rad, down): low enough that the hands
  * reaching to the catch are in view while paddling (spec §5.2).
  */
+/** How fast the view follows the pop-up auto-angle (1/s). */
+const ASSIST_LOOK_RATE = 3;
 const START_PITCH = -0.3;
 
 export class PlayerController {
@@ -73,6 +75,12 @@ export class PlayerController {
       this.lookYaw += diff * (1 - Math.exp(-12 * dt));
       if (this.returnLeft <= 0) this.lookYaw = this.steerYaw;
     } else if (!this.freeLooking) {
+      // Forgiving pop-up: the view swings with the auto-angle, so you end up
+      // looking (and so steering) down the line, and own the line from there.
+      if (!Number.isNaN(surfer.assistYaw)) {
+        const d = Math.atan2(Math.sin(surfer.assistYaw - this.lookYaw), Math.cos(surfer.assistYaw - this.lookYaw));
+        this.lookYaw += d * (1 - Math.exp(-ASSIST_LOOK_RATE * dt));
+      }
       this.steerYaw = this.lookYaw;
     }
 

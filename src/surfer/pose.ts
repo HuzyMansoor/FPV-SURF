@@ -193,7 +193,8 @@ export function standingPose(p: PoseParams, out: Pose): Pose {
   bs.set(out.chest.x, out.chest.y + 0.06, out.chest.z + 0.19);
   const fh = front === 'l' ? out.lHand : out.rHand;
   const bh = front === 'l' ? out.rHand : out.lHand;
-  fh.set(0.32 * toe, out.chest.y - 0.05, zFront - 0.42);
+  // Front arm out over the nose, low (balance); back arm trails by the hip.
+  fh.set(0.3 * toe, out.chest.y - 0.32, zFront - 0.36);
   bh.set(0.3 * toe, out.pelvis.y - 0.02, zBack + 0.18);
   const fHip = front === 'l' ? out.lHip : out.rHip;
   const bHip = front === 'l' ? out.rHip : out.lHip;
@@ -244,6 +245,14 @@ export function popUpPose(_p: PoseParams, u: number, prone: Pose, standing: Pose
   if (u < 0.7) {
     const e = MathUtils.smoothstep(u, 0.35, 0.7);
     lerpPose(press, crouchKey, e, out);
+    // The hop: hips lift so the feet can swing through under the chest, clear of the deck.
+    const hop = Math.sin(Math.PI * e);
+    out.pelvis.y += 0.14 * hop;
+    out.lHip.y += 0.14 * hop;
+    out.rHip.y += 0.14 * hop;
+    out.lFoot.y += 0.12 * hop;
+    out.rFoot.y += 0.12 * hop;
+    out.kneePole.set(0, 0.6, -1).lerp(crouchKey.kneePole, e);
     // Hands stay planted until the feet land.
     const plant = 1 - MathUtils.smoothstep(e, 0.6, 1);
     out.lHand.lerp(press.lHand, plant);

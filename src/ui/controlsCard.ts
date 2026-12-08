@@ -1,4 +1,4 @@
-import { cameraConfig, notifyConfigChange, tutorialConfig } from '../config';
+import { cameraConfig, catchConfig, comfortConfig, notifyConfigChange, onConfigChange, tutorialConfig } from '../config';
 
 /** Which keys mean what, in the water (lying/sitting) and standing up. */
 interface KeyDef {
@@ -38,7 +38,7 @@ const ROWS: { indent: number; keys: KeyDef[] }[] = [
       { code: 'KeyZ', label: 'Z' },
       { code: 'KeyX', label: 'X', riding: 'kick out' },
       { code: 'KeyC', label: 'C' },
-      { code: 'KeyV', label: 'V', water: 'view*', riding: 'view*' },
+      { code: 'KeyV', label: 'V', water: '1st/3rd view', riding: '1st/3rd view' },
     ],
   },
   {
@@ -52,8 +52,8 @@ const STEPS = [
   'Sit (S) facing out to sea and wait for a set.',
   'When a wave comes: turn to face the beach.',
   'PADDLE hard (A, D, A, D…) as it reaches you.',
-  'When the board glides: Space to stand up.',
-  'Look along the wave to ride down the line.',
+  'As the wave picks you up: Space to stand (a little early is fine).',
+  'Look along the wave to ride down the line (V for 3rd person).',
 ];
 
 /**
@@ -86,10 +86,12 @@ export class ControlsCard {
       <ol class="cc-steps">${STEPS.map((s) => `<li>${s}</li>`).join('')}</ol>
       <div class="cc-settings">
         <label>Field of view <input type="range" min="70" max="110" step="1" data-k="fov"><output></output></label>
+        <label>View (V) <select data-k="view"><option value="first">first person</option><option value="third">third person</option></select></label>
+        <label>Pop-up <select data-k="assist"><option value="forgiving">forgiving</option><option value="pro">pro (strict timing)</option></select></label>
         <label>Lesson prompts <select data-k="prompts"><option value="auto">until 3 waves</option><option value="always">always</option><option value="off">off</option></select></label>
         <button type="button" data-k="peak">Start at the takeoff spot (skip the paddle-out)</button>
       </div>
-      ${debugViews ? '<div class="cc-foot">* V cycles views (playtest build) · ` opens the tuning panel</div>' : ''}
+      ${debugViews ? '<div class="cc-foot">Playtest build: V also reaches the free cam · ` opens the tuning panel</div>' : ''}
     `;
     parent.appendChild(this.el);
     this.modeEl = this.el.querySelector('.cc-mode')!;
@@ -101,8 +103,7 @@ export class ControlsCard {
       r.className = 'cc-row';
       r.style.paddingLeft = `${row.indent * 40}px`;
       for (const key of row.keys) {
-        // V (view) only does something in playtest builds.
-        const def: KeyDef = key.code === 'KeyV' && !debugViews ? { code: key.code, label: key.label } : key;
+        const def = key;
         const cap = document.createElement('div');
         cap.className = 'cc-key';
         if (def.wide) cap.style.width = `${def.wide * 40 - 4}px`;
@@ -136,6 +137,24 @@ export class ControlsCard {
       tutorialConfig.values.prompts = prompts.value;
       notifyConfigChange(tutorialConfig, 'prompts');
       prompts.blur();
+    });
+    const view = this.el.querySelector<HTMLSelectElement>('select[data-k="view"]')!;
+    const syncView = (): void => {
+      view.value = comfortConfig.values.thirdPerson ? 'third' : 'first';
+    };
+    syncView();
+    onConfigChange(comfortConfig, (k) => k === 'thirdPerson' && syncView());
+    view.addEventListener('change', () => {
+      comfortConfig.values.thirdPerson = view.value === 'third';
+      notifyConfigChange(comfortConfig, 'thirdPerson');
+      view.blur();
+    });
+    const assist = this.el.querySelector<HTMLSelectElement>('select[data-k="assist"]')!;
+    assist.value = catchConfig.values.assist;
+    assist.addEventListener('change', () => {
+      catchConfig.values.assist = assist.value;
+      notifyConfigChange(catchConfig, 'assist');
+      assist.blur();
     });
     const peak = this.el.querySelector<HTMLButtonElement>('button[data-k="peak"]')!;
     peak.addEventListener('click', () => {

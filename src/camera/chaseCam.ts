@@ -1,36 +1,41 @@
-import { Vector3, type PerspectiveCamera } from 'three';
+import { MathUtils, Vector3, type PerspectiveCamera } from 'three';
 import { chaseCamConfig } from '../config';
+import { makeWaveSample, sampleWave } from '../ocean/waveField';
 import type { SurferVisual } from '../surfer/body';
-import type { Surfer } from '../surfer/surfer';
+import type { PlayerController } from '../surfer/playerController';
 
 /**
- * Third-person chase camera (spec §5.4): debug cam in dev builds and the
- * comfort option. Swings in behind the surfer's direction of travel (or the
- * board heading when slow) and looks at the chest.
+ * Third-person camera (spec §5.4), a player view: the mouse orbits it behind
+ * the surfer, and since look = steer the board goes where the camera faces
+ * (hold the right button to orbit without steering). The orbit centre follows
+ * the board smoothly; the camera never dips under the water.
  */
 export class ChaseCam {
+  private readonly centre = new Vector3();
   private readonly pos = new Vector3();
-  private readonly target = new Vector3();
-  private readonly dir = new Vector3(0, 0, -1);
+  private readonly water = makeWaveSample();
   private started = false;
 
-  apply(camera: PerspectiveCamera, surfer: Surfer, visual: SurferVisual, realDt: number): void {
+  apply(camera: PerspectiveCamera, visual: SurferVisual, ctl: PlayerController, realDt: number, t: number): void {
     const c = chaseCamConfig.values;
-    const b = surfer.body;
-    const v = b.vel;
-    const sp = Math.hypot(v.x, v.z);
-    // Direction: velocity when moving, else heading.
-    const want = sp > 1.5 ? this.target.set(v.x / sp, 0, v.z / sp) : b.forward(this.target);
-    const k = this.started ? 1 - Math.exp(-c.follow * realDt) : 1;
-    this.dir.lerp(want, k).setY(0).normalize();
     const focus = visual.renderPos;
-    const goal = this.target.copy(focus).addScaledVector(this.dir, -c.distance);
-    goal.y = focus.y + c.height;
-    if (!this.started) this.pos.copy(goal);
-    else this.pos.lerp(goal, 1 - Math.exp(-c.follow * 2 * realDt));
+    const k = this.started ? 1 - Math.exp(-c.follow * realDt) : 1;
+    this.centre.lerp(this.pos.set(focus.x, focus.y + c.height, focus.z), k);
     this.started = true;
+
+    const yaw = ctl.lookYaw;
+    const el = MathUtils.clamp(c.elevation - c.pitchToElevation * ctl.lookPitch, -0.2, 1.3);
+    // Behind the look direction: forward is (−sin yaw, −cos yaw).
+    const ce = Math.cos(el);
+    this.pos.set(
+      this.centre.x + Math.sin(yaw) * ce * c.distance,
+      this.centre.y + Math.sin(el) * c.distance,
+      this.centre.z + Math.cos(yaw) * ce * c.distance,
+    );
+    const surface = sampleWave(this.pos.x, this.pos.z, t, this.water).height;
+    this.pos.y = Math.max(this.pos.y, surface + c.waterClearance);
     camera.position.copy(this.pos);
-    camera.lookAt(focus.x, focus.y + 0.8, focus.z);
+    camera.lookAt(this.centre.x - Math.sin(yaw) * c.lookAhead, this.centre.y - 0.3, this.centre.z - Math.cos(yaw) * c.lookAhead);
   }
 
   reset(): void {

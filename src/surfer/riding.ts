@@ -2,6 +2,7 @@ import { MathUtils } from 'three';
 import { paddleConfig, rideConfig } from '../config';
 import { G, approach } from './boardPhysics';
 import { floatStep } from './floating';
+import { assistSteer } from './popup';
 import type { SurferIntent } from './stateMachine';
 import type { Surfer } from './surfer';
 
@@ -55,7 +56,7 @@ export function rideStep(s: Surfer, dt: number, intent: SurferIntent, o: RideOpt
 export function tickRiding(s: Surfer, dt: number, intent: SurferIntent, t: number): void {
   const r = rideConfig.values;
   const b = s.body;
-  rideStep(s, dt, intent, { standing: 1, turnScale: 1 });
+  rideStep(s, dt, assistSteer(s, dt, intent), { standing: 1, turnScale: 1 });
   s.crouch = approach(s.crouch, 0.35 + 0.35 * s.lean, 6, dt);
   s.glide = approach(s.glide, 0, 1, dt);
   s.stamina = Math.min(1, s.stamina + paddleConfig.values.recoverRiding * dt);

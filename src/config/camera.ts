@@ -60,7 +60,7 @@ export const comfortConfig = defineSection(
     vignette: 0.5,
     cameraShake: true,
     /** Accessibility: third-person chase view instead of first person (spec §5.4). */
-    thirdPerson: false,
+    thirdPerson: false as boolean,
   },
   {
     stabilization: { type: 'number', min: 0, max: 1, step: 0.05, label: 'horizon stabilization' },
@@ -72,19 +72,31 @@ export const comfortConfig = defineSection(
   },
 );
 
-/** Third-person chase camera (debug cam, and the comfort option). */
+/** Third-person camera (spec §5.4): orbits with the mouse behind the surfer. */
 export const chaseCamConfig = defineSection(
   'chaseCam',
-  'Chase cam',
+  'Third-person camera',
   {
-    distance: 5,
-    height: 1.8,
-    /** How fast the camera swings in behind the surfer (1/s). */
-    follow: 3,
+    distance: 4.5,
+    /** Height of the orbit centre above the board (m). */
+    height: 1.1,
+    /** Orbit elevation (rad) when looking level, and how much looking down raises it (× look pitch). */
+    elevation: 0.18,
+    pitchToElevation: 0.6,
+    /** The camera aims this far ahead of the surfer along the look (m). */
+    lookAhead: 2,
+    /** How fast the orbit centre follows the board (1/s): smooths bobbing. */
+    follow: 8,
+    /** Keep the camera at least this far above the water (m). */
+    waterClearance: 0.4,
   },
   {
     distance: { type: 'number', min: 1, max: 30, step: 0.1, label: 'distance (m)' },
     height: { type: 'number', min: 0, max: 15, step: 0.1, label: 'height (m)' },
-    follow: { type: 'number', min: 0.2, max: 20, step: 0.1, label: 'follow rate (1/s)' },
+    elevation: { type: 'number', min: -0.3, max: 1.2, step: 0.01, label: 'elevation (rad)' },
+    pitchToElevation: { type: 'number', min: 0, max: 2, step: 0.05, label: 'look-down → elevation ×' },
+    lookAhead: { type: 'number', min: 0, max: 10, step: 0.1, label: 'look ahead (m)' },
+    follow: { type: 'number', min: 0.5, max: 30, step: 0.5, label: 'follow rate (1/s)' },
+    waterClearance: { type: 'number', min: 0, max: 3, step: 0.05, label: 'water clearance (m)' },
   },
 );

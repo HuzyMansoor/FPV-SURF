@@ -5,6 +5,12 @@ import type { SurferVisual } from '../surfer/body';
 import type { Surfer } from '../surfer/surfer';
 
 const UP = new Vector3(0, 1, 0);
+/** Pop-up landing: eye dip (m), the time it peaks (s), and how long it lasts (s). */
+const LAND_DIP = 0.07;
+const LAND_DIP_PEAK = 0.1;
+const LAND_DIP_SPAN = 0.6;
+/** Pop-up: how far the view dips toward the deck mid-way (rad). */
+const POPUP_LOOK_DOWN = 0.35;
 
 /**
  * First-person camera (spec §5.1): at the surfer's eyes on the simulated body.
@@ -38,7 +44,12 @@ export class FirstPersonRig {
       this.tilt.setFromUnitVectors(UP, this.upNow);
       this.tmpQ.identity().slerp(this.tilt, unstab);
       // Sitting nose-up and duck-dive pitch also come through, unstabilized share only.
-      const pitch = surfer.body.pitchOffset * unstab;
+      let pitch = surfer.body.pitchOffset * unstab;
+      // Pop-up: the head dips to the deck as you press up and comes back up as you stand.
+      if (surfer.state === 'popUp') {
+        const u = Math.min(surfer.stateTime / Math.max(surfer.popUpDuration, 1e-3), 1);
+        pitch -= POPUP_LOOK_DOWN * Math.sin(Math.PI * u) * c.headBob;
+      }
       // Head leans into turns: half the board's bank, scaled by roll intensity.
       const bank = -surfer.body.rollOffset * 0.5 * c.rollIntensity;
       this.euler.set(pitch, 0, bank);
@@ -47,6 +58,9 @@ export class FirstPersonRig {
       const p = paddleConfig.values;
       const pulling = Math.max(pull(surfer.left.t, p.strokePower), pull(surfer.right.t, p.strokePower));
       this.eye.y += -0.025 * pulling * c.headBob;
+      // Pop-up: the legs take your weight as the feet land, a short dip and recover.
+      const tl = surfer.sinceLanded;
+      if (tl < LAND_DIP_SPAN) this.eye.y -= LAND_DIP * (tl / LAND_DIP_PEAK) * Math.exp(1 - tl / LAND_DIP_PEAK) * c.headBob;
     } else {
       // Tumbling: the view spins with the body, scaled by roll intensity.
       this.euler.set(surfer.tumblePitch * c.rollIntensity, 0, surfer.tumbleRoll * c.rollIntensity);

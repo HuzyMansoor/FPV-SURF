@@ -25,6 +25,7 @@ export type CueKind =
   | 'getReady'
   | 'paddle'
   | 'popUp'
+  | 'queued'
   | 'ride'
   | 'climbOn'
   | 'tip';
@@ -133,6 +134,7 @@ export class Coach {
       case 'riding':
         return s.stateTime < 4 ? 'ride' : 'none';
       case 'catching':
+        if (s.popQueued > 0) return 'queued';
         return isGliding(s) ? 'popUp' : 'paddle';
       case 'wipeout':
       case 'resurfacing':
@@ -142,6 +144,7 @@ export class Coach {
       default:
         break;
     }
+    if (s.popQueued > 0) return 'queued';
     // Paddling, sitting or duck diving: a tip after a miss first, unless a wave needs you now.
     const waveNow = cue.tWave < c.paddleLead && cue.tWave > -c.paddleAfter;
     const atPeak = inZone || cue.peakDistance < 35;

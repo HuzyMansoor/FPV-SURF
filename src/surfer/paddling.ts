@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { catchConfig, paddleConfig } from '../config';
 import { approach } from './boardPhysics';
 import { floatStep } from './floating';
-import { beginPopUp, isGliding } from './popup';
+import { beginPopUp, forgiving, isGliding, popupWindow } from './popup';
 import type { SurferIntent } from './stateMachine';
 import type { Surfer } from './surfer';
 
@@ -82,20 +82,35 @@ export function tickPaddling(s: Surfer, dt: number, intent: SurferIntent, t: num
     return s.enter('duckDive');
   }
   if (space === 'pop') {
-    // Too early: the wave isn't carrying you yet. You stop paddling to stand and it passes (spec §6.5).
     if (!isGliding(s)) {
-      s.lockout = catchConfig.values.earlyLockout;
-      s.outcome = 'early';
+      // Forgiving: hold the press and stand the moment the wave takes you.
+      if (forgiving() && s.popQueued <= 0) s.popQueued = catchConfig.values.popupBuffer;
+      // Strict: too early, the wave isn't carrying you yet. You stop paddling to stand and it passes (spec §6.5).
+      else if (!forgiving()) return earlyPress(s);
       return;
     }
     s.glideTime = 0;
-    return beginPopUp(s, false);
+    return beginPopUp(s, false, t);
+  }
+  if (s.popQueued > 0) {
+    if (isGliding(s)) {
+      s.glideTime = 0;
+      return beginPopUp(s, false, t);
+    }
+    if ((s.popQueued -= dt) <= 0) return earlyPress(s);
   }
   if (isGliding(s)) {
     s.glideTime = 0;
     s.glideLost = 0;
     s.enter('catching');
   }
+}
+
+/** Pressed too early: paddling locks while you settle back down, and the wave passes. */
+function earlyPress(s: Surfer): void {
+  s.popQueued = 0;
+  s.lockout = catchConfig.values.earlyLockout;
+  s.note('early');
 }
 
 export function tickCatching(s: Surfer, dt: number, intent: SurferIntent, t: number): void {
@@ -112,13 +127,14 @@ export function tickCatching(s: Surfer, dt: number, intent: SurferIntent, t: num
   if (s.headInBreakingWater(t, true)) return s.enter('wipeout', 'lip');
   const f = b.forward(tmpF);
   const noseDown = Math.atan(Math.max(0, -b.slopeAlong(f.x, f.z))) * MathUtils.RAD2DEG;
-  if (spaceIntent(s, intent) === 'pop') {
-    const late = s.glideTime > c.popupWindow;
+  const window = popupWindow();
+  if (spaceIntent(s, intent) === 'pop' || s.popQueued > 0) {
+    const late = s.glideTime > window;
     if (late && noseDown > c.pearlAngle) return s.enter('wipeout', 'pearl');
-    return beginPopUp(s, late);
+    return beginPopUp(s, late, t);
   }
   // Stayed down too long on a steep face, or the nose is buried outright: pearl (spec §6.5).
-  if ((s.glideTime > c.popupWindow && noseDown > c.pearlAngle) || noseDown > c.pronePearlAngle) return s.enter('wipeout', 'pearl');
+  if ((s.glideTime > window && noseDown > c.pearlAngle) || noseDown > c.pronePearlAngle) return s.enter('wipeout', 'pearl');
   if (isGliding(s)) s.glideLost = 0;
   else if ((s.glideLost += dt) > c.glideLossTime) return s.enter('paddling', 'missed');
 }

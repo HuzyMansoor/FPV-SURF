@@ -116,10 +116,24 @@ export const catchConfig = defineSection(
     minShoreward: 0.3,
     /** Glide lost for this long (s) = the wave passed under you. */
     glideLossTime: 0.3,
+    /**
+     * Pop-up difficulty (spec §15 settings): forgiving = Space pressed a moment
+     * early is held until the glide starts, a wider window, and the board
+     * angles down the line by itself if you stand up pointed straight at the
+     * beach. pro = strict timing, window × proWindowScale, no auto-angle.
+     */
+    assist: 'forgiving',
     /** Clean pop-up window after the glide starts (s). Wider = easier (spec §6.5). */
-    popupWindow: 1,
+    popupWindow: 1.6,
+    proWindowScale: 0.6,
+    /** Forgiving: an early Space waits this long (s) for the glide before it counts as early. */
+    popupBuffer: 0.8,
+    /** Forgiving: stand up within this of straight in (°) and the board angles this much toward the peel. */
+    autoAngle: 35,
+    /** …easing out over this long after you're up (s). */
+    autoAngleTime: 1.2,
     /** Late (after the window) on a face steeper than this (°): popping up, or staying down, pearls. */
-    pearlAngle: 34,
+    pearlAngle: 40,
     /** Nose this far down (°) pearls at any time, window or not. */
     pronePearlAngle: 55,
     /** Pop-up duration (s) at full stamina; ×(1 + popupFatigue) at zero. */
@@ -137,7 +151,12 @@ export const catchConfig = defineSection(
     minFaceSlope: { type: 'number', min: 0, max: 0.6, step: 0.01, label: 'min face slope' },
     minShoreward: { type: 'number', min: -1, max: 1, step: 0.05, label: 'min shoreward heading' },
     glideLossTime: { type: 'number', min: 0.05, max: 2, step: 0.05, label: 'glide loss time (s)' },
+    assist: { type: 'options', options: ['forgiving', 'pro'], label: 'pop-up difficulty' },
     popupWindow: { type: 'number', min: 0.1, max: 3, step: 0.05, label: 'pop-up window (s)' },
+    proWindowScale: { type: 'number', min: 0.2, max: 1, step: 0.05, label: 'pro window ×' },
+    popupBuffer: { type: 'number', min: 0, max: 2, step: 0.05, label: 'early-press buffer (s)' },
+    autoAngle: { type: 'number', min: 0, max: 70, step: 1, label: 'auto-angle (°)' },
+    autoAngleTime: { type: 'number', min: 0, max: 4, step: 0.1, label: 'auto-angle ease-out (s)' },
     pearlAngle: { type: 'number', min: 10, max: 70, step: 1, label: 'late pearl angle (°)' },
     pronePearlAngle: { type: 'number', min: 20, max: 85, step: 1, label: 'always-pearl angle (°)' },
     popupTime: { type: 'number', min: 0.15, max: 2, step: 0.05, label: 'pop-up time (s)' },

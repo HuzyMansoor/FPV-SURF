@@ -79,6 +79,8 @@ export class CoachView {
         return ['Get ready…', `${ft} in ${secs} · paddle when it says PADDLE`, 'warn'];
       case 'paddle':
         return ['PADDLE!', 'tap A and D one after the other, fast (or hold W) · nose to the beach', 'go'];
+      case 'queued':
+        return ['Space held — keep paddling', 'you’ll stand the moment the wave picks you up', 'go'];
       case 'popUp':
         return ['SPACE — pop up!', 'you’re gliding: the wave has you', 'go'];
       case 'ride':

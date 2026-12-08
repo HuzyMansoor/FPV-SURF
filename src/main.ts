@@ -10,7 +10,7 @@ import {
   type ToneMapping,
 } from 'three';
 import * as configModule from './config';
-import { cameraConfig, comfortConfig, onConfigChange, renderConfig, simConfig, tutorialConfig } from './config';
+import { cameraConfig, comfortConfig, notifyConfigChange, onConfigChange, renderConfig, simConfig, tutorialConfig } from './config';
 import { FixedStepLoop } from './core/loop';
 import { Input } from './core/input';
 import { FreeCam } from './camera/freeCam';
@@ -118,11 +118,19 @@ const chaseCam = new ChaseCam();
 const vignette = new TurnVignette(app);
 const idleIntent = makeIntent();
 
-/** Which view drives the camera. Third-person and free cam are debug views (V cycles); third-person is also a comfort option. */
+/**
+ * Which view drives the camera. 'first' is the player's view, which is
+ * third-person when the comfort option says so (V or the controls card
+ * toggle it); 'free' is the debug fly cam.
+ */
 type ViewMode = 'first' | 'third' | 'free';
 let viewMode: ViewMode = 'first';
 function activeView(): ViewMode {
   return viewMode === 'first' && comfortConfig.values.thirdPerson ? 'third' : viewMode;
+}
+function setThirdPerson(on: boolean): void {
+  comfortConfig.values.thirdPerson = on;
+  notifyConfigChange(comfortConfig, 'thirdPerson');
 }
 
 function spawnSurfer(where: 'inside' | 'lineup'): void {
@@ -260,9 +268,19 @@ renderer.setAnimationLoop((now: number) => {
 
   if (input.pressedThisFrame('toggleDebugPanel')) panel?.toggle();
   if (input.pressedThisFrame('toggleHelp')) controlsCard.toggle();
-  if (DEBUG_UI && input.pressedThisFrame('cycleCamera')) {
-    viewMode = viewMode === 'first' ? 'third' : viewMode === 'third' ? 'free' : 'first';
-    if (viewMode === 'free') freeCam.teleport(camera.position.clone(), controller.lookYaw, controller.lookPitch);
+  if (input.pressedThisFrame('cycleCamera')) {
+    // First person → third person → (playtest builds) free cam → first person.
+    if (viewMode === 'free') {
+      viewMode = 'first';
+      setThirdPerson(false);
+    } else if (!comfortConfig.values.thirdPerson) {
+      setThirdPerson(true);
+    } else if (DEBUG_UI) {
+      viewMode = 'free';
+      freeCam.teleport(camera.position.clone(), controller.lookYaw, controller.lookPitch);
+    } else {
+      setThirdPerson(false);
+    }
     chaseCam.reset();
   }
   const view = activeView();
@@ -276,7 +294,7 @@ renderer.setAnimationLoop((now: number) => {
   visual.update(surfer, frame.alpha, view === 'first');
   let push = 0;
   if (view === 'free') freeCam.applyTo(camera, frame.alpha);
-  else if (view === 'third') chaseCam.apply(camera, surfer, visual, frame.realDt);
+  else if (view === 'third') chaseCam.apply(camera, visual, controller, frame.realDt, renderT);
   else {
     fpRig.apply(camera, surfer, visual, controller, frame.realDt);
     push = fpRig.fovPush;

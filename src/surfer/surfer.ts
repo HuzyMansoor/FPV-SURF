@@ -1,11 +1,11 @@
 import { Euler, Quaternion, Vector3 } from 'three';
-import { catchConfig, paddleConfig, rideConfig } from '../config';
+import { paddleConfig, rideConfig } from '../config';
 import { makeWavePointSample, makeWaveSample, sampleWave, sampleWavePoint } from '../ocean/waveField';
 import { SurferBody } from './boardPhysics';
 import { ON_BOARD, type Outcome, type SurferIntent, type SurferStateName } from './stateMachine';
 import { makePose, popUpPose, pronePose, sittingPose, standingPose, treadPose, tumblePose, type ArmStroke, type Pose, type PoseParams } from './pose';
 import { tickCatching, tickDuckDive, tickPaddling, tickSitting } from './paddling';
-import { tickPopUp } from './popup';
+import { popupWindow, tickPopUp } from './popup';
 import { tickKickOut, tickRiding } from './riding';
 import { tickLooseBoard, tickRecovering, tickResurfacing, tickWipeout } from './wipeout';
 
@@ -69,6 +69,15 @@ export class Surfer {
   glide = 0;
   popUpDuration = 0;
   popUpLate = false;
+  /** Forgiving pop-up: an early Space press waiting for the glide (s left). */
+  popQueued = 0;
+  /** Auto-angle: seconds of assist left, and the down-the-line direction (the side the wave peels to). */
+  assistLeft = 0;
+  readonly peelDir = new Vector3();
+  /** Steering target the auto-angle wants this tick (world yaw), or NaN. The player rig turns the view toward it. */
+  assistYaw = Number.NaN;
+  /** Seconds since the feet landed on the deck in the pop-up (camera landing dip). */
+  sinceLanded = Infinity;
 
   // Riding
   weight = 0;
@@ -137,6 +146,12 @@ export class Surfer {
     this.enter('paddling');
   }
 
+  /** Record an outcome without a state change (e.g. an early press). */
+  note(outcome: Outcome): void {
+    this.outcome = outcome;
+    this.outcomeAt = this.time;
+  }
+
   enter(state: SurferStateName, outcome?: Outcome): void {
     if (this.state === 'riding' && state !== 'riding') this.endRide(outcome ?? 'none');
     if (state === 'riding') Object.assign(this.ride, { time: 0, waveTime: 0, distance: 0, maxSpeed: 0, end: 'none' });
@@ -151,6 +166,8 @@ export class Surfer {
     }
     this.state = state;
     this.stateTime = 0;
+    if (state !== 'paddling' && state !== 'catching') this.popQueued = 0;
+    if (state !== 'popUp' && state !== 'riding') this.assistLeft = 0;
     if (outcome) {
       this.outcome = outcome;
       this.outcomeAt = this.time;
@@ -167,6 +184,8 @@ export class Surfer {
     this.clock += dt;
     this.stateTime += dt;
     this.shake = Math.max(0, this.shake - dt * 1.5);
+    this.sinceLanded += dt;
+    this.assistYaw = Number.NaN;
     this.body.begin(t);
     if (!this.onBoard) {
       this.loose.prevPos.copy(this.loose.pos);
@@ -335,10 +354,9 @@ export class Surfer {
   /** Debug: one-line state summary. */
   describe(): string {
     const b = this.body;
-    const c = catchConfig.values;
     const extra =
       this.state === 'catching'
-        ? `  glide ${this.glideTime.toFixed(2)}/${c.popupWindow.toFixed(2)} s`
+        ? `  glide ${this.glideTime.toFixed(2)}/${popupWindow().toFixed(2)} s`
         : this.state === 'riding'
           ? `  ride ${this.ride.waveTime.toFixed(1)} s on the wave${this.sliding ? ' SLIDE' : ''}`
           : this.state === 'wipeout'
