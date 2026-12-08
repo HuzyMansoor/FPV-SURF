@@ -4,8 +4,12 @@ export const cameraConfig = defineSection(
   'camera',
   'Camera',
   {
-    /** Spec §5.1: default 85°, adjustable 70–110°. Horizontal (converted to three.js's vertical FOV for the current aspect). */
-    fov: 85,
+    /**
+     * Horizontal FOV (converted to three.js's vertical FOV for the current
+     * aspect). Spec §5.1 says default 85°, adjustable 70–110°; the owner asked
+     * for wider, so 95°. Players change it on the controls card (H).
+     */
+    fov: 95,
     near: 0.1,
     far: 20000,
     /** Radians per pixel of mouse movement. */

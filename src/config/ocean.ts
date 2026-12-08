@@ -24,7 +24,7 @@ export const oceanConfig = defineSection(
     shallowColor: '#1d8a8a',
     colorDepthRange: 12,
     roughness: 0.07,
-    envIntensity: 1,
+    envIntensity: 0.7,
     /** Radius of the far-field mesh (m). Must stay inside the camera far plane. */
     meshRadius: 15000,
     /** Debug: colour water by surface height (blue trough → red crest) to read sets and refraction. */

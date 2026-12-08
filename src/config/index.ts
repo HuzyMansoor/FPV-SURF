@@ -10,6 +10,7 @@ import { pointBreakConfig } from './pointBreak';
 import { probeConfig } from './probe';
 import { breakingConfig } from './breaking';
 import { debugConfig } from './debug';
+import { tutorialConfig } from './tutorial';
 
 export {
   simConfig,
@@ -31,6 +32,7 @@ export {
   probeConfig,
   breakingConfig,
   debugConfig,
+  tutorialConfig,
 };
 
 /** Every config section, in debug-panel order. */
@@ -39,6 +41,7 @@ export const ALL_SECTIONS: readonly ConfigSection[] = [
   renderConfig,
   cameraConfig,
   comfortConfig,
+  tutorialConfig,
   paddleConfig,
   catchConfig,
   rideConfig,

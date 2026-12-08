@@ -118,6 +118,19 @@ export class SwellSchedule {
     return ft * this.stormScale * (set.cleanup ? p.cleanupMultiplier : 1);
   }
 
+  /** Face height (ft) at the lineup of a crest with deep-water amplitude a0: the calibration inverted by bisection. */
+  faceFtForAmplitude(a0: number): number {
+    if (a0 <= 0) return 0;
+    let lo = 0;
+    let hi = 60;
+    for (let i = 0; i < 24; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (this.deepAmplitudeForFace(mid) < a0) lo = mid;
+      else hi = mid;
+    }
+    return 0.5 * (lo + hi);
+  }
+
   private peakKr = 1;
   private breakerIndex = 0.78;
 

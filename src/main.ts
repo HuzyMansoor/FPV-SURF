@@ -10,7 +10,7 @@ import {
   type ToneMapping,
 } from 'three';
 import * as configModule from './config';
-import { cameraConfig, comfortConfig, onConfigChange, renderConfig, simConfig } from './config';
+import { cameraConfig, comfortConfig, onConfigChange, renderConfig, simConfig, tutorialConfig } from './config';
 import { FixedStepLoop } from './core/loop';
 import { Input } from './core/input';
 import { FreeCam } from './camera/freeCam';
@@ -21,6 +21,9 @@ import { SurferVisual } from './surfer/body';
 import { PlayerController } from './surfer/playerController';
 import { makeIntent } from './surfer/stateMachine';
 import { TurnVignette } from './ui/vignette';
+import { Coach } from './surfer/coach';
+import { CoachView } from './ui/coachView';
+import { ControlsCard } from './ui/controlsCard';
 import { insideSpawn, lineupSpawn } from './world/spawn';
 import { SkySystem } from './world/sky';
 import { OceanSurface } from './ocean/oceanSurface';
@@ -145,13 +148,28 @@ const loop = new FixedStepLoop(simConfig.values, (dt, tick) => {
 });
 spawnSurfer('inside');
 
+// ---- lesson prompts and the controls card ----------------------------------
+
+const coach = new Coach(waves);
+const coachView = new CoachView(document.body);
+
 // ---- debug panel (dev builds only) ----------------------------------------
 
 const monitors: Monitors = { surfer: '', lastRide: '', position: '', speed: 0, nextSet: '', probe: '', camera: '', field: '' };
 const camSample = makeWavePointSample();
 /** Dev server, or a production build made with `npm run build:debug` (for playtest builds). */
 const DEBUG_UI = import.meta.env.DEV || import.meta.env['VITE_DEBUG_UI'] === '1';
+const controlsCard = new ControlsCard(
+  document.body,
+  () => {
+    spawnSurfer('lineup');
+    viewMode = 'first';
+  },
+  DEBUG_UI,
+);
 const panel = DEBUG_UI ? new DebugPanel(monitors) : null;
+// Playtest builds start with the tuning panel closed (` opens it); the dev server keeps it open.
+if (panel && !import.meta.env.DEV) panel.visible = false;
 let renderT = 0;
 if (panel) {
   const check = new MeshCheck(renderer, ocean);
@@ -241,6 +259,7 @@ renderer.setAnimationLoop((now: number) => {
   const cpuStart = performance.now();
 
   if (input.pressedThisFrame('toggleDebugPanel')) panel?.toggle();
+  if (input.pressedThisFrame('toggleHelp')) controlsCard.toggle();
   if (DEBUG_UI && input.pressedThisFrame('cycleCamera')) {
     viewMode = viewMode === 'first' ? 'third' : viewMode === 'third' ? 'free' : 'first';
     if (viewMode === 'free') freeCam.teleport(camera.position.clone(), controller.lookYaw, controller.lookPitch);
@@ -264,6 +283,9 @@ renderer.setAnimationLoop((now: number) => {
   }
   setFov(push);
   vignette.update(camera, frame.realDt);
+  coach.update(surfer, simTime);
+  coachView.update(coach.cue, surfer, coach.active && view !== 'free', controller.lookYaw, tutorialConfig.values.turnLead);
+  controlsCard.update(surfer.state === 'riding' || surfer.state === 'popUp', (code) => input.isKeyDown(code));
   sky.update(camera, renderT);
   ocean.update(camera, renderT);
   underwater.update(camera, renderT);
@@ -308,7 +330,7 @@ if (DEBUG_UI) {
   Object.assign(window, {
     __fpv: {
       camera, freeCam, loop, renderer, scene, waves, sampleWave, sampleWavePoint, probe, monitors, surfer, controller, input,
-      spawnSurfer, setView: (v: ViewMode) => (viewMode = v), config: { ...configModule },
+      spawnSurfer, coach, setView: (v: ViewMode) => (viewMode = v), config: { ...configModule },
     },
   });
 }

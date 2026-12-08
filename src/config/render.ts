@@ -6,7 +6,7 @@ export const renderConfig = defineSection(
   {
     /** Caps devicePixelRatio. Biggest single perf lever on high-DPI laptops. */
     pixelRatioCap: 1.5,
-    exposure: 0.5,
+    exposure: 0.45,
     toneMapping: 'ACESFilmic',
   },
   {

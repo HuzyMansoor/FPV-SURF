@@ -55,6 +55,11 @@ export class Input {
     return false;
   }
 
+  /** Raw key state by KeyboardEvent.code (UI only: gameplay asks about actions). */
+  isKeyDown(code: string): boolean {
+    return this.keysDown.has(code);
+  }
+
   /** -1, 0 or 1 from a pair of opposing actions. */
   axis(negative: Action, positive: Action): number {
     return (this.isDown(positive) ? 1 : 0) - (this.isDown(negative) ? 1 : 0);

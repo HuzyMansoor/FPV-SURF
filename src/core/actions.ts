@@ -31,6 +31,7 @@ export const ACTIONS = [
   'lookDown',
   // Debug / meta
   'cycleCamera',
+  'toggleHelp',
   'toggleDebugPanel',
 ] as const;
 
@@ -70,5 +71,6 @@ export const DEFAULT_BINDINGS: BindingMap = {
   lookUp: [key('ArrowUp')],
   lookDown: [key('ArrowDown')],
   cycleCamera: [key('KeyV')],
+  toggleHelp: [key('KeyH')],
   toggleDebugPanel: [key('Backquote')],
 };

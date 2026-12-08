@@ -4,20 +4,24 @@ export const skyConfig = defineSection(
   'sky',
   'Sky & light',
   {
-    /** Degrees above the horizon. Low sun behind the wave = backlit lip (spec §4.7). */
-    sunElevation: 12,
-    /** Degrees; 180 puts the sun straight ahead of the spawn view (-Z). */
-    sunAzimuth: 180,
+    /**
+     * Degrees above the horizon. Was 12 (low, backlit lip, spec §4.7), but at
+     * the lineup you face it and its glare blinded the view (owner playtest);
+     * the backlit-lip look is revisited with the final shading in 1c.
+     */
+    sunElevation: 35,
+    /** Degrees; 180 = straight out to sea (−Z). 250 keeps it off to the side when you face the sets. */
+    sunAzimuth: 250,
     turbidity: 4,
     rayleigh: 1.2,
-    mieCoefficient: 0.005,
-    mieDirectionalG: 0.85,
+    mieCoefficient: 0.003,
+    mieDirectionalG: 0.78,
     cloudCoverage: 0.35,
     cloudDensity: 0.4,
     cloudElevation: 0.5,
     cloudScale: 0.0002,
     cloudSpeed: 0.00002,
-    sunIntensity: 3,
+    sunIntensity: 2.2,
     ambientIntensity: 0.6,
     fogColor: '#a9c4d6',
     /** Exponential fog density (1/m). Hides the far edge of the placeholder ocean. */
