@@ -5,13 +5,14 @@ export const skyConfig = defineSection(
   'Sky & light',
   {
     /**
-     * Degrees above the horizon. Was 12 (low, backlit lip, spec §4.7), but at
-     * the lineup you face it and its glare blinded the view (owner playtest);
-     * the backlit-lip look is revisited with the final shading in 1c.
+     * Degrees above the horizon. Low and behind the waves so light comes
+     * through the lip (spec §4.7). Phase 2 raised it to 35 because the glare
+     * blinded the lineup; 1c tames the glare in the water shader instead
+     * (clamped sky reflection, tight sun glint), so it is low again.
      */
-    sunElevation: 35,
-    /** Degrees; 180 = straight out to sea (−Z). 250 keeps it off to the side when you face the sets. */
-    sunAzimuth: 250,
+    sunElevation: 12,
+    /** Degrees; 180 = straight out to sea (−Z). Swell arrives from ≈144; 160 puts the sun behind the sets, just off centre. */
+    sunAzimuth: 160,
     turbidity: 4,
     rayleigh: 1.2,
     mieCoefficient: 0.003,

@@ -58,6 +58,16 @@ uniform int uCrestCount;
 uniform float uLnGamma;
 uniform vec4 uBreak0;                // (peelSpeed, hollowness, ln sectionRatio, boreIndex)
 uniform vec4 uBreak1;                // (steepenTime, pitchTime, tubeTime, collapseTime)
+uniform vec4 uBreak3;                // (foamLife, foamTrail, crestFoam, unused)
+
+// Side outputs of waveCrestProfile / waveSurface (shading only; set by the last call).
+float gProfFoam;
+float gProfBend;
+float gProfCrest;
+float gWaveFoam;   // foam 0..1 (same as sampleWave().foamAmount, before the min(·, 1))
+float gWaveBend;   // how far round the lip this water has been thrown, 0..1
+float gWaveCrest;  // 1 at a crest, 0 in the trough (profile shape G), scaled by wave size
+vec2 gWaveFlow;    // horizontal velocity foam drifts with (m/s): the bore's speed on whitewater, ~0 on trails
 uniform vec2 uBreak2;                // (peakScale, peakMax)
 
 struct WaveField { float phi; float kx; float kz; float tau; float k; float depth; float l; float lx; float lz; float s; };
@@ -178,6 +188,16 @@ vec2 waveCrestProfile(float psi, float a, float q, float kappa, float kLen, floa
   float x = -q * amp * sin(psi) + lean * G;
   float y = 2.0 * amp * (E - mE) * inv;
 
+  // Foam: see profileFoam in breaking.ts.
+  float land = pt + tt;
+  float white = age > land ? exp(-(age - land) / uBreak3.x) : 0.0;
+  float fshape = psi >= 0.0 ? 0.4 + 0.6 * G : uBreak3.y + (1.0 - uBreak3.y) * G;
+  float g4 = G * G * G * G;
+  float feather = smoothstep(-0.3 * uBreak1.x, 0.0, age) * (1.0 - smoothstep(0.0, 0.5 * pt, age)) * g4 * g4;
+  gProfFoam = max(white * fshape, uBreak3.z * feather);
+  gProfBend = 0.0;
+  gProfCrest = G * smoothstep(0.15, 0.6, amp);
+
   float curl = smoothstep(0.0, pt + tt, age) * (1.0 - col);
   if (curl <= 0.0 || amp < 1e-3) return vec2(x, y);
 
@@ -207,6 +227,8 @@ vec2 waveCrestProfile(float psi, float a, float q, float kappa, float kLen, floa
   if (psi >= 0.0) {
     if (d > 0.0) {
       vec2 B = waveBendFrame(d, -dot(R, F) * (1.0 - morph), H, T, F, kb, stretch, nMin);
+      gProfBend = min(kb * d * stretch / thetaMax, 1.0);
+      gProfFoam = max(gProfFoam, uBreak3.z * smoothstep(0.92, 1.0, gProfBend) * (1.0 - col));
       return vec2(B.x - u0, B.y);
     }
     return vec2(x, y);
@@ -218,7 +240,10 @@ vec2 waveCrestProfile(float psi, float a, float q, float kappa, float kLen, floa
   float aTip = kb * stretch * dC;
   float dTop = kb > 0.0 ? min(0.5 * min(WAVE_PI, aTip) / (kb * stretch), dC) : dC;
   float thick = WAVE_LIP_THICKNESS * above * pow(1.0 - sig, 0.6);
-  vec2 B = waveBendFrame(dTop + (dC - dTop) * sig, thick, H, T, F, kb, stretch, nMin);
+  float dB = dTop + (dC - dTop) * sig;
+  vec2 B = waveBendFrame(dB, thick, H, T, F, kb, stretch, nMin);
+  gProfBend = min(kb * dB * stretch / thetaMax, 1.0) * rw;
+  gProfFoam = max(gProfFoam, uBreak3.z * smoothstep(0.92, 1.0, gProfBend) * (1.0 - col));
   return mix(vec2(x, y), vec2(B.x - u0, B.y), rw);
 }
 
@@ -267,11 +292,19 @@ vec3 waveSurface(vec2 p, float lodSpacing, out float depth) {
   float age0 = waveCrestAge(j0, psi0, f, kLen);
   float age1 = waveCrestAge(j0 + 1, psi0 - WAVE_TWO_PI, f, kLen);
   vec2 P = waveCrestProfile(psi0, a, q, kappa, kLen, f.depth, age0);
+  gWaveFoam = gProfFoam;
+  gWaveBend = gProfBend;
+  gWaveCrest = gProfCrest;
   if (age0 > -uBreak1.x || age1 > -uBreak1.x) {
     vec2 P1 = waveCrestProfile(psi0 - WAVE_TWO_PI, a, q, kappa, kLen, f.depth, age1);
-    P = mix(P, P1, smoothstep(0.4, 0.6, fr));
+    float w = smoothstep(0.4, 0.6, fr);
+    P = mix(P, P1, w);
+    gWaveFoam = mix(gWaveFoam, gProfFoam, w);
+    gWaveBend = mix(gWaveBend, gProfBend, w);
+    gWaveCrest = mix(gWaveCrest, gProfCrest, w);
   }
   vec3 r = vec3(kh.x * P.x, P.y, kh.y * P.x);
+  gWaveFlow = kh * (uOmega / kLen) * clamp(gWaveCrest * 1.5 - 0.3, 0.0, 1.0) * step(1e-3, gWaveFoam);
 
   float fade = clamp(f.depth / WAVE_CHOP_FADE_DEPTH, 0.0, 1.0);
   for (int j = 0; j < WAVE_CHOP_COUNT; j++) {

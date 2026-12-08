@@ -11,7 +11,7 @@ import {
   type PerspectiveCamera,
   type WebGLRenderer,
 } from 'three';
-import type { OceanSurface } from '../ocean/oceanSurface';
+import { OCEAN_PATCH_UNIFORMS_GLSL, oceanRestPosGlsl, oceanSeamDiscardGlsl, type OceanSurface } from '../ocean/oceanSurface';
 import { waveSurfaceGlsl } from '../ocean/shaders/waveSurface.glsl';
 import { getWaveModel, makeSurfacePoint } from '../ocean/waveField';
 import { peakLodCap } from '../ocean/breaking';
@@ -62,57 +62,64 @@ export class MeshCheck {
   private readonly mesh: Mesh;
   private readonly restScene = new Scene();
   private readonly restMesh: Mesh;
+  private readonly patchMesh: Mesh;
+  private readonly restPatch: Mesh;
 
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly ocean: OceanSurface,
   ) {
-    const material = new ShaderMaterial({
-      glslVersion: GLSL3,
-      uniforms: ocean.uniforms,
-      vertexShader: /* glsl */ `
+    // Far grid and breaker patch, each with the same rest mapping and seam as the ocean itself.
+    const make = (patch: boolean, rest: boolean): ShaderMaterial =>
+      new ShaderMaterial({
+        glslVersion: GLSL3,
+        uniforms: ocean.uniforms,
+        vertexShader: /* glsl */ `
         ${waveSurfaceGlsl}
+        ${OCEAN_PATCH_UNIFORMS_GLSL}
         uniform vec2 uCenter;
         in float aSpacing;
         out vec3 vWorld;
+        out vec2 vRest;
+        out float vSpacing;
         void main() {
-          vec2 restPos = uCenter + position.xz;
+          vec2 restPos = ${oceanRestPosGlsl(patch)};
           float wDepth;
           vec3 w0 = waveSurface(restPos, aSpacing, wDepth);
+          vRest = restPos;
+          vSpacing = aSpacing;
           vWorld = vec3(restPos.x + w0.x, w0.y, restPos.y + w0.z);
           gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
         }`,
-      fragmentShader: /* glsl */ `
-        in vec3 vWorld;
-        out vec4 outColor;
-        void main() { outColor = vec4(vWorld, 1.0); }`,
-      side: DoubleSide,
-    });
-    this.mesh = new Mesh(ocean.mesh.geometry, material);
-    this.mesh.frustumCulled = false;
-    this.scene.add(this.mesh);
-
-    // Same raster, but outputs the rest (parameter) point each fragment came from.
-    const restMaterial = material.clone();
-    restMaterial.uniforms = ocean.uniforms;
-    restMaterial.vertexShader = material.vertexShader
-      .replace('out vec3 vWorld;', 'out vec3 vWorld;\n        out vec2 vRest;\n        out float vSpacing;')
-      .replace('vWorld = vec3(', 'vRest = restPos;\n          vSpacing = aSpacing;\n          vWorld = vec3(');
-    restMaterial.fragmentShader = /* glsl */ `
+        fragmentShader: /* glsl */ `
+        ${OCEAN_PATCH_UNIFORMS_GLSL}
         in vec3 vWorld;
         in vec2 vRest;
-        out vec4 outColor;
         in float vSpacing;
-        void main() { outColor = vec4(vRest, vSpacing, 1.0); }`;
-    this.restMesh = new Mesh(ocean.mesh.geometry, restMaterial);
-    this.restMesh.frustumCulled = false;
-    this.restScene.add(this.restMesh);
+        out vec4 outColor;
+        void main() {
+          ${oceanSeamDiscardGlsl(patch)}
+          outColor = ${rest ? 'vec4(vRest, vSpacing, 1.0)' : 'vec4(vWorld, 1.0)'};
+        }`,
+        side: DoubleSide,
+      });
+    this.mesh = new Mesh(ocean.mesh.geometry, make(false, false));
+    this.patchMesh = new Mesh(ocean.patch.geometry, make(true, false));
+    this.restMesh = new Mesh(ocean.mesh.geometry, make(false, true));
+    this.restPatch = new Mesh(ocean.patch.geometry, make(true, true));
+    for (const m of [this.mesh, this.patchMesh, this.restMesh, this.restPatch]) m.frustumCulled = false;
+    this.scene.add(this.mesh, this.patchMesh);
+    this.restScene.add(this.restMesh, this.restPatch);
   }
 
+  /** World position (xyz, w = 1 where water) per pixel of the last run, W×H, row 0 at the bottom. */
+  lastWorld: Float32Array | null = null;
+  static readonly size = { w: W, h: H };
 
   /** Call right after the frame was rendered, with the same camera and render time. */
   run(camera: PerspectiveCamera, t: number): MeshCheckResult {
-    this.mesh.geometry = this.ocean.mesh.geometry;
+    this.mesh.geometry = this.restMesh.geometry = this.ocean.mesh.geometry;
+    this.patchMesh.visible = this.restPatch.visible = this.ocean.patch.visible;
     const prevTarget = this.renderer.getRenderTarget();
     const prevColor = this.renderer.getClearAlpha();
     this.renderer.setRenderTarget(this.target);
@@ -121,7 +128,7 @@ export class MeshCheck {
     this.renderer.render(this.scene, camera);
     const buf = new Float32Array(W * H * 4);
     this.renderer.readRenderTargetPixels(this.target, 0, 0, W, H, buf);
-    this.mesh.geometry = this.restMesh.geometry = this.ocean.mesh.geometry;
+    this.lastWorld = buf;
     this.renderer.clear();
     this.renderer.render(this.restScene, camera);
     const rest = new Float32Array(W * H * 4);

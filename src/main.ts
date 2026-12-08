@@ -181,6 +181,7 @@ if (panel && !import.meta.env.DEV) panel.visible = false;
 let renderT = 0;
 if (panel) {
   const check = new MeshCheck(renderer, ocean);
+  Object.assign(window, { __meshCheck: () => ({ result: check.run(camera, renderT), world: check.lastWorld, size: MeshCheck.size }) });
   panel.addCheck('Mesh vs sampleWave()', () => {
     const r = check.run(camera, renderT);
     Object.assign(window, { __lastCheck: r, __lastCheckT: renderT });

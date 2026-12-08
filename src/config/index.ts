@@ -4,7 +4,7 @@ import { renderConfig } from './render';
 import { cameraConfig, chaseCamConfig, comfortConfig, freeCamConfig } from './camera';
 import { boardConfig, catchConfig, paddleConfig, rideConfig, wipeoutConfig } from './surfer';
 import { skyConfig } from './sky';
-import { oceanConfig, underwaterConfig } from './ocean';
+import { oceanConfig, underwaterConfig, waterLookConfig } from './ocean';
 import { swellConfig } from './swell';
 import { pointBreakConfig } from './pointBreak';
 import { probeConfig } from './probe';
@@ -26,6 +26,7 @@ export {
   boardConfig,
   skyConfig,
   oceanConfig,
+  waterLookConfig,
   underwaterConfig,
   swellConfig,
   pointBreakConfig,
@@ -53,6 +54,7 @@ export const ALL_SECTIONS: readonly ConfigSection[] = [
   pointBreakConfig,
   breakingConfig,
   oceanConfig,
+  waterLookConfig,
   underwaterConfig,
   skyConfig,
   probeConfig,

@@ -57,6 +57,8 @@ export interface BreakConsts {
   tubeTime: number;
   collapseTime: number;
   foamLife: number;
+  foamTrail: number;
+  crestFoam: number;
   peakScale: number;
   peakMax: number;
 }
@@ -72,6 +74,8 @@ export function readBreakConsts(out: BreakConsts): BreakConsts {
   out.tubeTime = c.tubeTime;
   out.collapseTime = c.collapseTime;
   out.foamLife = c.foamLife;
+  out.foamTrail = c.foamTrail;
+  out.crestFoam = c.crestFoam;
   out.peakScale = c.peakScale;
   out.peakMax = c.peakMax;
   return out;
@@ -166,6 +170,24 @@ export function makeProfileOut(): ProfileOut {
   return { x: 0, y: 0, flowH: 0, flowY: 0, foam: 0, bend: 0, tipU: 0, tipY: 0, hasLip: false };
 }
 
+/**
+ * Foam on one crest's cross-section. MUST match the foam lines in `waveCrestProfile` (shader).
+ * Whitewater: after the lip lands, full on the bore's crest, decaying over foamLife; the bore's
+ * face in front stays white (0.4 + 0.6·G, unchanged from 1b: riding.ts counts it as wave), behind
+ * it leaves a trail (foamTrail). Crest foam: the
+ * very top feathers just before it throws, and the leading edge of a thrown lip (bend → 1) goes
+ * white; the rest of the lip stays clear water.
+ */
+export function profileFoam(psi: number, age: number, G: number, col: number, bend: number, B: BreakConsts): number {
+  const land = B.pitchTime + B.tubeTime;
+  const white = age > land ? Math.exp(-(age - land) / B.foamLife) : 0;
+  const shape = psi >= 0 ? 0.4 + 0.6 * G : B.foamTrail + (1 - B.foamTrail) * G;
+  const g4 = G * G * G * G;
+  const feather = smoothstep(-0.3 * B.steepenTime, 0, age) * (1 - smoothstep(0, 0.5 * B.pitchTime, age)) * g4 * g4;
+  const tip = smoothstep(0.92, 1, bend) * (1 - col);
+  return Math.max(white * shape, B.crestFoam * Math.max(feather, tip));
+}
+
 /** Hinge frame for the lip bend (scratch, reused). */
 const hinge = { u: 0, y: 0, tx: 0, ty: 0, fx: 0, fy: 0, kb: 0, stretch: 1, nMin: 0 };
 const bent = { u: 0, y: 0, a: 0 };
@@ -248,7 +270,7 @@ export function crestProfile(
   const c = omega / kLen;
   out.flowH = (omega * y) / Math.tanh(Math.max(kLen * Math.max(depth, 0.05), 1e-3)) + c * col * G;
   out.flowY = 2 * amp * kappa * sn * E * inv * omega;
-  out.foam = age > pt + tt ? Math.exp(-(age - pt - tt) / B.foamLife) * (0.4 + 0.6 * G) : 0;
+  out.foam = profileFoam(psi, age, G, col, 0, B);
 
   // The lip throws over pitch + tube; on collapse it lands and the wave shrinks into a bore (whitewater covers this in 1c).
   const curl = smoothstep(0, pt + tt, age) * (1 - col);
@@ -314,6 +336,7 @@ export function crestProfile(
     }
   }
   out.flowH += c * out.bend;
+  out.foam = profileFoam(psi, age, G, col, out.bend, B);
 
   // Lip tip: the bent crest point.
   bendFrame(dC, nC * (1 - morph));

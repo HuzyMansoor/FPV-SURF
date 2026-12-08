@@ -27,6 +27,13 @@ export const oceanConfig = defineSection(
     envIntensity: 0.7,
     /** Radius of the far-field mesh (m). Must stay inside the camera far plane. */
     meshRadius: 15000,
+    /**
+     * Dense wave-aligned mesh around the camera (0.1 m across the crest): the lip is a thin strip
+     * of the face thrown onto an arc, and the far-field grid is too coarse to draw it cleanly.
+     */
+    breakerPatch: true,
+    /** Debug: tint the breaker patch so its seam with the far grid shows. */
+    debugPatchTint: false,
     /** Debug: colour water by surface height (blue trough → red crest) to read sets and refraction. */
     debugHeightView: false,
     debugHeightRange: 1.2,
@@ -48,6 +55,8 @@ export const oceanConfig = defineSection(
     roughness: { type: 'number', min: 0, max: 1, step: 0.01, label: 'roughness' },
     envIntensity: { type: 'number', min: 0, max: 3, step: 0.05, label: 'sky reflection' },
     meshRadius: { type: 'number', min: 1000, max: 40000, step: 500, label: 'mesh radius (m)' },
+    breakerPatch: { type: 'boolean', label: 'dense breaker mesh' },
+    debugPatchTint: { type: 'boolean', label: 'debug: tint breaker mesh' },
     debugHeightView: { type: 'boolean', label: 'debug: height colours' },
     debugHeightRange: { type: 'number', min: 0.1, max: 6, step: 0.1, label: 'debug: height range (m)' },
   },
@@ -66,5 +75,55 @@ export const underwaterConfig = defineSection(
     enabled: { type: 'boolean', label: 'enabled' },
     color: { type: 'color', label: 'color' },
     fogDensity: { type: 'number', min: 0.001, max: 0.5, step: 0.001, label: 'fog density' },
+  },
+);
+
+/**
+ * Water shading (spec §4.6–4.7): sky reflection by Fresnel, a tight sun glint,
+ * depth colour, fine ripples, light through thin water (backlit lip) and foam.
+ */
+export const waterLookConfig = defineSection(
+  'water',
+  'Water look',
+  {
+    /** Grazing reflection is capped here so the water keeps its colour toward the horizon. */
+    fresnelMax: 0.75,
+    /** Brightest sky radiance the water reflects: stops the sun's halo smearing into a white sheet. */
+    reflectionClamp: 1.4,
+    /** Direct sun glint on the water: strength, tightness, and a cap on any one pixel. */
+    glintStrength: 4,
+    glintSharpness: 1800,
+    glintMax: 6,
+    /** Fine ripple normals (wind riffles) too small for the mesh. */
+    rippleStrength: 0.35,
+    rippleScale: 1,
+    /** Ripples fade out by this distance (m) to avoid shimmer. */
+    rippleDistance: 160,
+    /** Light through thin water (lip, crest tops): strongest when the sun is behind the wave. */
+    glowColor: '#38d6a4',
+    glowStrength: 2.2,
+    /** Higher = glow only when looking almost straight at the sun through the water. */
+    glowFocus: 3,
+    foamColor: '#eef4f2',
+    /** Foam texture scale (1 = default size of foam patches). */
+    foamScale: 1,
+    /** Softness of foam patch edges (0 = hard). */
+    foamSoftness: 0.18,
+  },
+  {
+    fresnelMax: { type: 'number', min: 0.1, max: 1, step: 0.01, label: 'max reflection' },
+    reflectionClamp: { type: 'number', min: 0.1, max: 10, step: 0.05, label: 'reflection clamp' },
+    glintStrength: { type: 'number', min: 0, max: 20, step: 0.1, label: 'sun glint' },
+    glintSharpness: { type: 'number', min: 50, max: 8000, step: 50, label: 'glint tightness' },
+    glintMax: { type: 'number', min: 0, max: 40, step: 0.5, label: 'glint cap' },
+    rippleStrength: { type: 'number', min: 0, max: 1.5, step: 0.01, label: 'ripples' },
+    rippleScale: { type: 'number', min: 0.2, max: 5, step: 0.05, label: 'ripple scale' },
+    rippleDistance: { type: 'number', min: 10, max: 1000, step: 10, label: 'ripple distance (m)' },
+    glowColor: { type: 'color', label: 'glow color' },
+    glowStrength: { type: 'number', min: 0, max: 10, step: 0.05, label: 'lip glow' },
+    glowFocus: { type: 'number', min: 0.5, max: 16, step: 0.5, label: 'glow focus' },
+    foamColor: { type: 'color', label: 'foam color' },
+    foamScale: { type: 'number', min: 0.2, max: 5, step: 0.05, label: 'foam scale' },
+    foamSoftness: { type: 'number', min: 0.01, max: 0.6, step: 0.01, label: 'foam softness' },
   },
 );
