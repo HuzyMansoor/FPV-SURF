@@ -19,7 +19,6 @@ import { createAsset, registerAsset } from '../core/assets';
 import { createBoardMesh } from './boardMesh';
 import { boardDims } from './boardPhysics';
 import { deckY, type Pose } from './pose';
-import type { Surfer } from './surfer';
 
 registerAsset('board', createBoardMesh);
 
@@ -40,6 +39,15 @@ const FP_CLEAR = 0.14;
  * is in it); everything below the eyes stays visible: arms paddling, board
  * nose, feet on the deck.
  */
+/** What the visual reads: the live surfer, or a replay frame. */
+export interface SurferView {
+  readonly body: { readonly prevPos: Vector3; readonly pos: Vector3; readonly prevQuat: Quaternion; readonly quat: Quaternion };
+  readonly loose: { readonly prevPos: Vector3; readonly pos: Vector3; readonly prevQuat: Quaternion; readonly quat: Quaternion };
+  readonly pose: Pose;
+  readonly onBoard: boolean;
+  readonly poseParams: { readonly stance: number };
+}
+
 export class SurferVisual {
   readonly root = new Group();
   private readonly boardRoot = new Group();
@@ -114,8 +122,8 @@ export class SurferVisual {
     this.applyColors();
   }
 
-  /** Per rendered frame, after the sim. */
-  update(s: Surfer, alpha: number, firstPerson: boolean): void {
+  /** Per rendered frame, after the sim (or with a replay frame). */
+  update(s: SurferView, alpha: number, firstPerson: boolean): void {
     const b = s.body;
     this.pos.lerpVectors(b.prevPos, b.pos, alpha);
     this.quat.slerpQuaternions(b.prevQuat, b.quat, alpha);
@@ -218,7 +226,7 @@ export class SurferVisual {
   }
 
   /** Leash from the tail plug to the back ankle, sagging into the water. */
-  private updateLeash(s: Surfer): void {
+  private updateLeash(s: SurferView): void {
     const { length } = boardDims();
     const plug = this.tmp.set(0, deckY(), length / 2 - 0.06);
     this.boardRoot.localToWorld(plug);
@@ -248,7 +256,7 @@ export class SurferVisual {
   }
 
   /** Eye in world space for this frame. */
-  eyeWorld(s: Surfer, out: Vector3): Vector3 {
+  eyeWorld(s: SurferView, out: Vector3): Vector3 {
     return out.copy(s.pose.eye).applyQuaternion(this.quat).add(this.pos);
   }
 }

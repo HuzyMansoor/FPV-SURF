@@ -83,6 +83,12 @@ export interface PoseParams {
   stance: number;
   /** Seconds of animation clock (leg sculling, idle sway). */
   clock: number;
+  /** Riding: hand trailing in the face (0…1), on board side handSide (+1 = right). */
+  handDrag: number;
+  handSide: number;
+  /** Riding: hand on the rail (0…1), rail grabSide (+1 = right). */
+  grab: number;
+  grabSide: number;
 }
 
 const tmpA = new Vector3();
@@ -196,6 +202,13 @@ export function standingPose(p: PoseParams, out: Pose): Pose {
   // Front arm out over the nose, low (balance); back arm trails by the hip.
   fh.set(0.3 * toe, out.chest.y - 0.32, zFront - 0.36);
   bh.set(0.3 * toe, out.pelvis.y - 0.02, zBack + 0.18);
+  // Hand drag: the back hand reaches down into the face beside the board.
+  if (p.handDrag > 0) bh.lerp(tmpA.set(0.5 * p.handSide, -0.02, zMid + 0.15), p.handDrag);
+  // Grab rail: the hand on that side takes the rail, just ahead of the front foot (toe side) or by the knees.
+  if (p.grab > 0) {
+    const gh = (p.grabSide > 0) === (front === 'r') ? fh : bh;
+    gh.lerp(tmpA.set(0.26 * p.grabSide, d + 0.02, zMid - 0.12), p.grab);
+  }
   const fHip = front === 'l' ? out.lHip : out.rHip;
   const bHip = front === 'l' ? out.rHip : out.lHip;
   fHip.set(out.pelvis.x, out.pelvis.y - 0.05, zMid - 0.11);

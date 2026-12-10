@@ -26,6 +26,8 @@ export interface FrameResult {
 export class FixedStepLoop {
   /** Ticks simulated since start. Sim time is derived from this, so it never drifts. */
   tick = 0;
+  /** Held (e.g. while watching a replay): the sim does not advance; real time is not banked. */
+  held = false;
   private accumulator = 0;
   private lastTime: number | null = null;
   private dt: number;
@@ -75,7 +77,7 @@ export class FixedStepLoop {
       this.accumulator = 0;
     }
 
-    if (!s.paused) this.accumulator += Math.min(realDt, s.maxFrameTime) * s.timeScale;
+    if (!s.paused && !this.held) this.accumulator += Math.min(realDt, s.maxFrameTime) * s.timeScale;
 
     let steps = 0;
     while (this.accumulator >= this.dt && steps < s.maxStepsPerFrame) {

@@ -107,6 +107,8 @@ function tipText(o: Outcome, s: Surfer): [string, string, string] {
       return ['The lip landed on you', 'sit a little further out, or go a little earlier', 'bad'];
     case 'pitched':
       return ['Too steep — over the falls', 'angle along the wave: look sideways down the line as you stand', 'bad'];
+    case 'spinOut':
+      return ['Spun out — the tail let go', 'ease off: less back foot or lean, or grab the rail (Q/E) to hold the line', 'bad'];
     case 'rideOver': {
       const r = s.lastRide;
       return [`Ride: ${r.waveTime.toFixed(1)} s on the wave · ${r.distance.toFixed(0)} m`, `top speed ${(r.maxSpeed * 3.6).toFixed(0)} km/h · paddle back out for another`, 'good'];

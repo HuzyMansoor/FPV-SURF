@@ -1,4 +1,4 @@
-import { cameraConfig, catchConfig, comfortConfig, notifyConfigChange, onConfigChange, tutorialConfig } from '../config';
+import { cameraConfig, catchConfig, comfortConfig, notifyConfigChange, onConfigChange, rideConfig, tutorialConfig } from '../config';
 
 /** Which keys mean what, in the water (lying/sitting) and standing up. */
 interface KeyDef {
@@ -14,10 +14,10 @@ const ROWS: { indent: number; keys: KeyDef[] }[] = [
   {
     indent: 0,
     keys: [
-      { code: 'KeyQ', label: 'Q' },
+      { code: 'KeyQ', label: 'Q', riding: 'grab L rail' },
       { code: 'KeyW', label: 'W', water: 'auto-paddle', riding: 'weight fwd' },
-      { code: 'KeyE', label: 'E' },
-      { code: 'KeyR', label: 'R' },
+      { code: 'KeyE', label: 'E', riding: 'grab R rail' },
+      { code: 'KeyR', label: 'R', water: 'replay last wave' },
       { code: 'KeyT', label: 'T' },
     ],
   },
@@ -33,11 +33,12 @@ const ROWS: { indent: number; keys: KeyDef[] }[] = [
     ],
   },
   {
-    indent: 0.7,
+    indent: 0,
     keys: [
+      { code: 'ShiftLeft', label: 'Shift', riding: 'hold: compress · let go: pump', wide: 1.6 },
       { code: 'KeyZ', label: 'Z' },
       { code: 'KeyX', label: 'X', riding: 'kick out' },
-      { code: 'KeyC', label: 'C' },
+      { code: 'KeyC', label: 'C', riding: 'hand drag' },
       { code: 'KeyV', label: 'V', water: '1st/3rd view', riding: '1st/3rd view' },
     ],
   },
@@ -54,6 +55,8 @@ const STEPS = [
   'PADDLE hard (A, D, A, D…) as it reaches you.',
   'As the wave picks you up: Space to stand (a little early is fine).',
   'Look along the wave to ride down the line (V for 3rd person).',
+  'Turn: look where to go, lean A/D for how hard. Back foot (S) snaps it, front foot (W) drives.',
+  'Speed: Shift down the face, let go as you drop. After the ride, R replays it.',
 ];
 
 /**
@@ -88,6 +91,7 @@ export class ControlsCard {
         <label>Field of view <input type="range" min="70" max="110" step="1" data-k="fov"><output></output></label>
         <label>View (V) <select data-k="view"><option value="first">first person</option><option value="third">third person</option></select></label>
         <label>Pop-up <select data-k="assist"><option value="forgiving">forgiving</option><option value="pro">pro (strict timing)</option></select></label>
+        <label>Rail assist <select data-k="rails"><option value="forgiving">forgiving (skid, no fall)</option><option value="pro">pro (spin-outs)</option></select></label>
         <label>Lesson prompts <select data-k="prompts"><option value="auto">until 3 waves</option><option value="always">always</option><option value="off">off</option></select></label>
         <button type="button" data-k="peak">Start at the takeoff spot (skip the paddle-out)</button>
       </div>
@@ -155,6 +159,13 @@ export class ControlsCard {
       catchConfig.values.assist = assist.value;
       notifyConfigChange(catchConfig, 'assist');
       assist.blur();
+    });
+    const rails = this.el.querySelector<HTMLSelectElement>('select[data-k="rails"]')!;
+    rails.value = rideConfig.values.railAssist;
+    rails.addEventListener('change', () => {
+      rideConfig.values.railAssist = rails.value;
+      notifyConfigChange(rideConfig, 'railAssist');
+      rails.blur();
     });
     const peak = this.el.querySelector<HTMLButtonElement>('button[data-k="peak"]')!;
     peak.addEventListener('click', () => {

@@ -71,3 +71,24 @@ body.locked #hint { opacity: 0; }
 .cc-settings button { cursor: pointer; }
 .cc-settings button:hover { background: #24404f; }
 .cc-foot { font-size: 10px; opacity: 0.55; margin-top: 6px; }
+
+/* ---- replay ---- */
+.replay { position: fixed; left: 2%; right: 2%; bottom: 44px; font: 12px/1.35 system-ui, sans-serif; color: #e8f6ff; pointer-events: none; }
+.replay.hidden { display: none; }
+.rp-head { font-size: 11px; color: #4fc3f7; margin-bottom: 4px; text-shadow: 0 1px 2px #000; }
+.rp-now { font-size: 22px; font-weight: 700; min-height: 28px; text-shadow: 0 1px 3px #000; }
+.rp-tel { font: 11px/1.3 ui-monospace, Menlo, Consolas, monospace; color: #d8f3ff; margin: 2px 0 6px; text-shadow: 0 1px 2px #000; }
+.rp-bar { position: relative; height: 31px; background: rgba(5, 15, 22, 0.75); border: 1px solid #2c3d47; border-radius: 4px; pointer-events: auto; cursor: pointer; overflow: hidden; }
+.rp-seg { position: absolute; height: 11px; border-radius: 2px; font-size: 9px; line-height: 11px; color: #0b1b24; white-space: nowrap; overflow: hidden; padding: 0 2px; box-sizing: border-box; }
+.rp-seg.rp-ride { top: 2px; height: 8px; background: rgba(79, 195, 247, 0.35); }
+.rp-seg.rp-miss { opacity: 0.55; outline: 1px dashed #ef5350; }
+.rp-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; z-index: 2; }
+.rp-list { position: fixed; top: 150px; left: 12px; width: 360px; max-height: 45vh; overflow: auto; background: rgba(5, 15, 22, 0.75); border: 1px solid #2c3d47; border-radius: 6px; padding: 6px; pointer-events: auto; }
+.rp-item { border-left: 4px solid #555; padding: 2px 6px; margin: 2px 0; font-size: 11px; cursor: pointer; }
+.rp-item:hover { background: rgba(79, 195, 247, 0.15); }
+
+/* ---- maneuver overlay (debug) ---- */
+.mv-overlay { position: fixed; left: 12px; bottom: 12px; width: 380px; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #d8f3ff; background: rgba(5, 15, 22, 0.6); border: 1px solid #2c3d47; border-radius: 6px; padding: 6px 8px; pointer-events: none; }
+.mv-overlay.hidden { display: none; }
+.mv-now { font: 700 15px/1.3 system-ui, sans-serif; color: #fff; min-height: 20px; }
+.mv-item { border-left: 3px solid #4fc3f7; padding-left: 5px; margin-top: 2px; }

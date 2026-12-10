@@ -206,6 +206,44 @@ export const rideConfig = defineSection(
     /** Visual: board roll into turns (× the physical bank angle). */
     bankVisual: 0.8,
     stance: 'regular',
+    /**
+     * Rail assist (spec §15 difficulty). forgiving: the tail lets go into a
+     * controlled skid that bleeds speed and re-grips by itself past
+     * forgivingMaxSlip. pro: no re-grip; a skid held past spinOutSlip for
+     * spinOutTime spins you out (wipeout).
+     */
+    railAssist: 'forgiving',
+    /** Sliding grip as a share of holding grip (× the fins' release): lower = the tail breaks away more easily. */
+    slideGrip: 0.75,
+    /** Extra drag along the board while skidding, × sin(slip angle): the tail scrubbing sideways. */
+    skidDrag: 0.9,
+    /** Forgiving: the tail re-grips at this slip angle (°). */
+    forgivingMaxSlip: 32,
+    /** Pro: a slip angle past this (°) held for spinOutTime (s) is a spin-out. */
+    spinOutSlip: 58,
+    spinOutTime: 0.3,
+    /**
+     * Pumping (Shift): hold to compress, release to extend. Extending while
+     * the board is descending the face drives it forward; extending while
+     * climbing costs speed. Thrust = pumpGain × extend rate × descent (sin of the descent angle).
+     */
+    pumpGain: 3.2,
+    /** Compress / extend rates (1/s) and how deep a compression goes (crouch). */
+    pumpCompressRate: 6,
+    pumpExtendRate: 9,
+    pumpDepth: 0.45,
+    /** Stamina per full extension. */
+    pumpCost: 0.01,
+    /** Hand drag (C): extra drag (1/s) with the hand in the face, and turn tightening (×). */
+    handDragDrag: 0.45,
+    handDragTurn: 1.35,
+    /** Grab rail (Q/E): grip ×, turn × (steadier, less pivot), and crouch. */
+    grabRailGrip: 1.3,
+    grabRailTurn: 0.75,
+    grabRailCrouch: 0.85,
+    /** Barrel: the lip curtain may brush your head this long (s) before it takes you; grabbing the rail stretches it (×). */
+    lipGrace: 0.08,
+    grabRailLipGrace: 3,
   },
   {
     rideDrag: { type: 'number', min: 0.001, max: 0.2, step: 0.001, label: 'ride drag k (1/m)' },
@@ -230,8 +268,40 @@ export const rideConfig = defineSection(
     kickOutTime: { type: 'number', min: 0.2, max: 2, step: 0.05, label: 'kick out time (s)' },
     bankVisual: { type: 'number', min: 0, max: 2, step: 0.05, label: 'visual bank ×' },
     stance: { type: 'options', options: ['regular', 'goofy'], label: 'stance' },
+    railAssist: { type: 'options', options: ['forgiving', 'pro'], label: 'rail assist' },
+    slideGrip: { type: 'number', min: 0.2, max: 1, step: 0.01, label: 'sliding grip ×' },
+    skidDrag: { type: 'number', min: 0, max: 4, step: 0.05, label: 'skid drag (1/m)' },
+    forgivingMaxSlip: { type: 'number', min: 5, max: 80, step: 1, label: 'forgiving re-grip slip (°)' },
+    spinOutSlip: { type: 'number', min: 20, max: 120, step: 1, label: 'pro spin-out slip (°)' },
+    spinOutTime: { type: 'number', min: 0, max: 2, step: 0.05, label: 'pro spin-out time (s)' },
+    pumpGain: { type: 'number', min: 0, max: 15, step: 0.1, label: 'pump gain (m/s²)' },
+    pumpCompressRate: { type: 'number', min: 1, max: 20, step: 0.5, label: 'pump compress rate (1/s)' },
+    pumpExtendRate: { type: 'number', min: 1, max: 25, step: 0.5, label: 'pump extend rate (1/s)' },
+    pumpDepth: { type: 'number', min: 0, max: 0.65, step: 0.01, label: 'pump depth (crouch)' },
+    pumpCost: { type: 'number', min: 0, max: 0.1, step: 0.001, label: 'pump stamina cost' },
+    handDragDrag: { type: 'number', min: 0, max: 3, step: 0.05, label: 'hand drag (1/s)' },
+    handDragTurn: { type: 'number', min: 1, max: 3, step: 0.05, label: 'hand drag turn ×' },
+    grabRailGrip: { type: 'number', min: 1, max: 3, step: 0.05, label: 'grab rail grip ×' },
+    grabRailTurn: { type: 'number', min: 0.3, max: 1, step: 0.05, label: 'grab rail turn ×' },
+    grabRailCrouch: { type: 'number', min: 0, max: 1, step: 0.05, label: 'grab rail crouch' },
+    lipGrace: { type: 'number', min: 0, max: 0.5, step: 0.01, label: 'lip grace (s)' },
+    grabRailLipGrace: { type: 'number', min: 1, max: 6, step: 0.1, label: 'grab rail lip grace ×' },
   },
 );
+
+/**
+ * Fin setups (spec §6.2). grip × holding grip; release × sliding grip (lower =
+ * the tail lets go more readily); pivot × turn rate; drag × planing drag.
+ * Thruster is the all-round reference. Twin: loose and fast, slides early.
+ * Quad: drive and hold, a little stiffer to pivot. Single: smooth, long arcs.
+ */
+export const FIN_SETUPS = {
+  thruster: { grip: 1, release: 1, pivot: 1, drag: 1 },
+  quad: { grip: 1.1, release: 1.05, pivot: 0.9, drag: 0.94 },
+  twin: { grip: 0.82, release: 0.85, pivot: 1.25, drag: 0.92 },
+  single: { grip: 1.05, release: 0.95, pivot: 0.65, drag: 1.02 },
+} as const;
+export type FinSetup = keyof typeof FIN_SETUPS;
 
 export const wipeoutConfig = defineSection(
   'wipeout',
@@ -277,6 +347,8 @@ export const boardConfig = defineSection(
     /** Nose / tail lift above the flat middle of the bottom (m). */
     noseRocker: 0.11,
     tailRocker: 0.045,
+    /** Fin setup: thruster / quad / twin / single (see FIN_SETUPS). */
+    fins: 'thruster',
     deckColor: '#f3efe6',
     railColor: '#d9d2c3',
     finColor: '#23262d',
@@ -289,6 +361,7 @@ export const boardConfig = defineSection(
     thicknessIn: { type: 'number', min: 2, max: 3.2, step: 0.01, label: 'thickness (in)' },
     noseRocker: { type: 'number', min: 0, max: 0.25, step: 0.005, label: 'nose rocker (m)' },
     tailRocker: { type: 'number', min: 0, max: 0.12, step: 0.005, label: 'tail rocker (m)' },
+    fins: { type: 'options', options: ['thruster', 'quad', 'twin', 'single'], label: 'fins' },
     deckColor: { type: 'color', label: 'deck colour' },
     railColor: { type: 'color', label: 'rail colour' },
     finColor: { type: 'color', label: 'fin colour' },

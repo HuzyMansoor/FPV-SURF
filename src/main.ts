@@ -37,6 +37,9 @@ import { MeshCheck, type BandStats } from './debug/meshCheck';
 import { DebugHelpers } from './debug/helpers';
 import { PerfOverlay } from './debug/perfOverlay';
 import { DebugPanel, type Monitors } from './debug/panel';
+import { RideRecorder } from './replay/rideRecorder';
+import { ReplayPlayer } from './replay/replayPlayer';
+import { ManeuverOverlay } from './ui/maneuverOverlay';
 
 const TONE_MAPPINGS: Record<string, ToneMapping> = {
   ACESFilmic: ACESFilmicToneMapping,
@@ -117,6 +120,9 @@ const fpRig = new FirstPersonRig();
 const chaseCam = new ChaseCam();
 const vignette = new TurnVignette(app);
 const idleIntent = makeIntent();
+// Every ridden wave is recorded, and the maneuver detector runs on it live (R replays the last one).
+const recorder = new RideRecorder();
+const replay = new ReplayPlayer(document.body);
 
 /**
  * Which view drives the camera. 'first' is the player's view, which is
@@ -152,6 +158,7 @@ const loop = new FixedStepLoop(simConfig.values, (dt, tick) => {
   } else {
     surfer.tick(dt, controller.tick(dt, input, surfer), t);
   }
+  recorder.tick(surfer, t, dt);
   input.endTick();
 });
 spawnSurfer('inside');
@@ -176,6 +183,7 @@ const controlsCard = new ControlsCard(
   DEBUG_UI,
 );
 const panel = DEBUG_UI ? new DebugPanel(monitors) : null;
+const maneuverOverlay = DEBUG_UI ? new ManeuverOverlay(document.body) : null;
 // Playtest builds start with the tuning panel closed (` opens it); the dev server keeps it open.
 if (panel && !import.meta.env.DEV) panel.visible = false;
 let renderT = 0;
@@ -269,6 +277,18 @@ renderer.setAnimationLoop((now: number) => {
 
   if (input.pressedThisFrame('toggleDebugPanel')) panel?.toggle();
   if (input.pressedThisFrame('toggleHelp')) controlsCard.toggle();
+  // R: replay the last wave (not mid-ride); R again goes back to the water where you left it.
+  if (input.pressedThisFrame('replay')) {
+    if (replay.active) {
+      replay.stop();
+      loop.held = false;
+      input.endTick(); // drop presses made during the replay (Space there means pause, not pop-up)
+      chaseCam.reset();
+    } else if (recorder.last && surfer.state !== 'riding' && surfer.state !== 'popUp') {
+      replay.start(recorder.last, surfer.body.heading);
+      loop.held = true;
+    }
+  }
   if (input.pressedThisFrame('cycleCamera')) {
     // First person → third person → (playtest builds) free cam → first person.
     if (viewMode === 'free') {
@@ -285,25 +305,33 @@ renderer.setAnimationLoop((now: number) => {
     chaseCam.reset();
   }
   const view = activeView();
-  if (view === 'free') freeCam.updateFrame(input);
+  if (replay.active) {
+    // Look input belongs to the replay's orbit camera.
+  } else if (view === 'free') freeCam.updateFrame(input);
   else controller.updateFrame(input, surfer);
 
   const frame = loop.frame(now);
   const simTime = loop.simTime;
-  renderT = loop.renderTime(frame.alpha);
+  renderT = replay.active ? replay.update(input, frame.realDt) : loop.renderTime(frame.alpha);
 
-  visual.update(surfer, frame.alpha, view === 'first');
   let push = 0;
-  if (view === 'free') freeCam.applyTo(camera, frame.alpha);
-  else if (view === 'third') chaseCam.apply(camera, visual, controller, frame.realDt, renderT);
-  else {
-    fpRig.apply(camera, surfer, visual, controller, frame.realDt);
-    push = fpRig.fovPush;
+  if (replay.active) {
+    visual.update(replay.view, 1, false);
+    replay.applyCamera(camera, frame.realDt, renderT);
+  } else {
+    visual.update(surfer, frame.alpha, view === 'first');
+    if (view === 'free') freeCam.applyTo(camera, frame.alpha);
+    else if (view === 'third') chaseCam.apply(camera, visual, controller, frame.realDt, renderT);
+    else {
+      fpRig.apply(camera, surfer, visual, controller, frame.realDt);
+      push = fpRig.fovPush;
+    }
   }
   setFov(push);
   vignette.update(camera, frame.realDt);
   coach.update(surfer, simTime);
-  coachView.update(coach.cue, surfer, coach.active && view !== 'free', controller.lookYaw, tutorialConfig.values.turnLead);
+  coachView.update(coach.cue, surfer, coach.active && view !== 'free' && !replay.active, controller.lookYaw, tutorialConfig.values.turnLead);
+  maneuverOverlay?.update(recorder, view !== 'free' && !replay.active);
   controlsCard.update(surfer.state === 'riding' || surfer.state === 'popUp', (code) => input.isKeyDown(code));
   sky.update(camera, renderT);
   ocean.update(camera, renderT);
@@ -349,7 +377,7 @@ if (DEBUG_UI) {
   Object.assign(window, {
     __fpv: {
       camera, freeCam, loop, renderer, scene, waves, sampleWave, sampleWavePoint, probe, monitors, surfer, controller, input,
-      spawnSurfer, coach, setView: (v: ViewMode) => (viewMode = v), config: { ...configModule },
+      spawnSurfer, coach, setView: (v: ViewMode) => (viewMode = v), config: { ...configModule }, recorder, replay,
     },
   });
 }

@@ -53,6 +53,8 @@ export interface WaveSample {
   waveDirection: Vector3;
   /** Local crest (phase) speed of the swell (m/s). */
   waveSpeed: number;
+  /** Which upward-facing surface this is: 0 = the lowest (face / floor), 1 = the top of a lip above it. */
+  layer: number;
 }
 
 export function makeWaveSample(): WaveSample {
@@ -68,6 +70,7 @@ export function makeWaveSample(): WaveSample {
     s: 0,
     waveDirection: new Vector3(0, 0, 1),
     waveSpeed: 0,
+    layer: 0,
   };
 }
 
@@ -608,20 +611,27 @@ export class WaveModel {
     return out;
   }
 
-  /** See the exported `sampleWave`. */
-  sample(x: number, z: number, t: number, out: WaveSample): WaveSample {
+  /** See the exported `sampleWave` / `sampleWaveNear`. */
+  sample(x: number, z: number, t: number, out: WaveSample, yRef?: number): WaveSample {
     readBreakConsts(this.B);
     let s = this.invert(x, z, t, this.s0);
     let px = this.restX;
     let pz = this.restZ;
     let tube = false;
+    out.layer = 0;
     if (s.breaking) {
       const n = this.column(x, z, t);
       if (n > 0) {
-        const r = this.roots[0]!;
+        // Upward-facing surfaces are the even roots (face, lip top, …); odd ones are lip undersides.
+        let pick = 0;
+        if (yRef !== undefined) {
+          for (let i = 2; i < n; i += 2) if (Math.abs(this.roots[i]!.y - yRef) < Math.abs(this.roots[pick]!.y - yRef)) pick = i;
+        }
+        const r = this.roots[pick]!;
         px = r.px;
         pz = r.pz;
-        tube = n >= 3;
+        tube = pick === 0 && n >= 3;
+        out.layer = pick >> 1;
         s = this.surfaceAt(px, pz, t, this.s0);
       }
     }
@@ -743,6 +753,17 @@ export function getWaveModel(): WaveModel {
  */
 export function sampleWave(x: number, z: number, t: number, out: WaveSample = makeWaveSample()): WaveSample {
   return getWaveModel().sample(x, z, t, out);
+}
+
+/**
+ * Like `sampleWave`, but where a lip overhangs, the upward-facing surface
+ * nearest height `yRef`: the face under the lip, or the top of the lip.
+ * Something riding the water (a board) passes its own height and so stays on
+ * the surface it is on: under the lip it rides the face (the barrel), over
+ * the crest it rides onto the lip (a floater).
+ */
+export function sampleWaveNear(x: number, z: number, t: number, yRef: number, out: WaveSample = makeWaveSample()): WaveSample {
+  return getWaveModel().sample(x, z, t, out, yRef);
 }
 
 /** Full 3D query (spec §4.4): inside water / inside the tube, nearest surface, wave-space (s, u). */

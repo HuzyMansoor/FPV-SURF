@@ -1,5 +1,5 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
-import { makeWaveSample, sampleWave, type WaveSample } from '../ocean/waveField';
+import { makeWaveSample, sampleWave, sampleWaveNear, type WaveSample } from '../ocean/waveField';
 import { boardConfig, paddleConfig } from '../config';
 
 export const G = 9.81;
@@ -57,11 +57,15 @@ export class SurferBody {
     this.prevQuat.copy(this.quat);
   }
 
-  /** Start of every tick: remember the last pose (for render interpolation) and sample the water. */
-  begin(t: number): WaveSample {
+  /**
+   * Start of every tick: remember the last pose (for render interpolation) and sample the water.
+   * `track`: riding on the surface, so stay on the surface nearest the board (face or lip top).
+   */
+  begin(t: number, track = false): WaveSample {
     this.prevPos.copy(this.pos);
     this.prevQuat.copy(this.quat);
     this.prevHeading = this.heading;
+    if (track) return sampleWaveNear(this.pos.x, this.pos.z, t, this.pos.y, this.wave);
     return sampleWave(this.pos.x, this.pos.z, t, this.wave);
   }
 
@@ -117,7 +121,9 @@ export class SurferBody {
    * Water drag on the horizontal velocity relative to the water (flow × flowShare),
    * split along and across the board. Semi-implicit: v ← v / (1 + dt·(k|v| + b)).
    * Returns the sideways acceleration the rails had to supply (m/s²).
-   * `gripMax` caps it: beyond, the board slides (returned through `slid`).
+   * `gripMax` caps it: beyond, the board slides (returned through `slid`) and the
+   * rails hold only `gripMax × slideGrip` (sliding grip is lower than holding grip).
+   * `slid.slip` returns the slip angle (rad, signed: + = sliding toward the board's right).
    */
   applyDrag(
     dt: number,
@@ -127,7 +133,8 @@ export class SurferBody {
     kT: number,
     bT: number,
     gripMax = Infinity,
-    slid?: { value: boolean },
+    slid?: { value: boolean; slip?: number },
+    slideGrip = 1,
   ): number {
     const fl = this.wave.flowVelocity;
     const rx = this.vel.x - fl.x * flowShare;
@@ -135,12 +142,13 @@ export class SurferBody {
     this.forward(this.f);
     const vL = rx * this.f.x + rz * this.f.z;
     const vT = rx * -this.f.z + rz * this.f.x; // right = (−f.z, 0, f.x)
+    if (slid) slid.slip = Math.atan2(vT, Math.max(vL, 0.5));
     const nL = vL / (1 + dt * (kL * Math.abs(vL) + bL));
     let nT = vT / (1 + dt * (kT * Math.abs(vT) + bT));
     let aT = (vT - nT) / dt;
     if (slid) slid.value = false;
     if (aT > gripMax || aT < -gripMax) {
-      aT = Math.sign(aT) * gripMax;
+      aT = Math.sign(aT) * gripMax * slideGrip;
       nT = vT - aT * dt;
       if (slid) slid.value = true;
     }

@@ -3,6 +3,7 @@ import { simConfig } from './sim';
 import { renderConfig } from './render';
 import { cameraConfig, chaseCamConfig, comfortConfig, freeCamConfig } from './camera';
 import { boardConfig, catchConfig, paddleConfig, rideConfig, wipeoutConfig } from './surfer';
+export { FIN_SETUPS, type FinSetup } from './surfer';
 import { skyConfig } from './sky';
 import { oceanConfig, underwaterConfig, waterLookConfig } from './ocean';
 import { swellConfig } from './swell';
@@ -11,6 +12,7 @@ import { probeConfig } from './probe';
 import { breakingConfig } from './breaking';
 import { debugConfig } from './debug';
 import { tutorialConfig } from './tutorial';
+import { maneuverConfig, replayConfig } from './scoring';
 
 export {
   simConfig,
@@ -34,6 +36,8 @@ export {
   breakingConfig,
   debugConfig,
   tutorialConfig,
+  maneuverConfig,
+  replayConfig,
 };
 
 /** Every config section, in debug-panel order. */
@@ -48,6 +52,8 @@ export const ALL_SECTIONS: readonly ConfigSection[] = [
   rideConfig,
   wipeoutConfig,
   boardConfig,
+  maneuverConfig,
+  replayConfig,
   chaseCamConfig,
   freeCamConfig,
   swellConfig,

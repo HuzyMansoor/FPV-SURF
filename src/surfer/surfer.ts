@@ -87,6 +87,21 @@ export class Surfer {
   /** Sideways acceleration the rails supplied this tick (m/s², + = toward the left). */
   railAccel = 0;
   slowTime = 0;
+  /** Slip angle between the board and its path through the water (rad, signed). */
+  slip = 0;
+  /** Time the slip has been past the pro spin-out angle (s). */
+  spinTime = 0;
+  /** Pump compression (0 extended … 1 compressed) and the last tick's pump thrust (m/s², + = drive). */
+  compress = 0;
+  pumpAccel = 0;
+  /** Hand in the face (0…1) and on which side of the board (+1 = board right). */
+  handDrag = 0;
+  handSide = 1;
+  /** Grabbing a rail (0…1) and which (+1 = board right). */
+  grab = 0;
+  grabSide = 1;
+  /** Time the head has been in breaking water this ride (s), for the lip grace. */
+  lipTime = 0;
 
   // Wipeout
   holdTime = 0;
@@ -121,6 +136,10 @@ export class Surfer {
     lookYaw: 0,
     stance: 1,
     clock: 0,
+    handDrag: 0,
+    handSide: 1,
+    grab: 0,
+    grabSide: 1,
   };
   private readonly poseA = makePose();
   private readonly poseB = makePose();
@@ -186,7 +205,7 @@ export class Surfer {
     this.shake = Math.max(0, this.shake - dt * 1.5);
     this.sinceLanded += dt;
     this.assistYaw = Number.NaN;
-    this.body.begin(t);
+    this.body.begin(t, this.state === 'riding');
     if (!this.onBoard) {
       this.loose.prevPos.copy(this.loose.pos);
       this.loose.prevQuat.copy(this.loose.quat);
@@ -326,6 +345,11 @@ export class Surfer {
     pp.crouch = this.crouch;
     pp.weight = this.weight;
     pp.clock = this.clock;
+    const riding = this.state === 'riding';
+    pp.handDrag = riding ? this.handDrag : 0;
+    pp.handSide = this.handSide;
+    pp.grab = riding ? this.grab : 0;
+    pp.grabSide = this.grabSide;
     pp.stance = rideConfig.values.stance === 'goofy' ? -1 : 1;
     const relYaw = intent.lookYaw - this.body.heading;
     pp.lookYaw = Math.atan2(Math.sin(relYaw), Math.cos(relYaw));
@@ -358,7 +382,7 @@ export class Surfer {
       this.state === 'catching'
         ? `  glide ${this.glideTime.toFixed(2)}/${popupWindow().toFixed(2)} s`
         : this.state === 'riding'
-          ? `  ride ${this.ride.waveTime.toFixed(1)} s on the wave${this.sliding ? ' SLIDE' : ''}`
+          ? `  ride ${this.ride.waveTime.toFixed(1)} s on the wave  slip ${(this.slip * 57.3).toFixed(0)}°${this.sliding ? ' SLIDE' : ''}`
           : this.state === 'wipeout'
             ? `  hold ${Math.max(0, this.holdTime - this.stateTime).toFixed(1)} s`
             : '';

@@ -96,6 +96,9 @@ export class PlayerController {
     i.weight = riding ? input.axis('weightBack', 'weightFront') : 0;
     i.lean = lean;
     i.kickOut = input.pressedThisTick('kickOut');
+    i.pump = riding && input.isDown('pump');
+    i.handDrag = riding && input.isDown('handDrag');
+    i.grabRail = riding ? input.axis('grabRailLeft', 'grabRailRight') : 0;
     return i;
   }
 

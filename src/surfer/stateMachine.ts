@@ -52,6 +52,12 @@ export interface SurferIntent {
   /** −1 … +1; magnitude = how hard to lean into the turn. */
   lean: number;
   kickOut: boolean;
+  /** Shift held: compressing (release = extend). */
+  pump: boolean;
+  /** C held: hand in the face. */
+  handDrag: boolean;
+  /** Q/E held: grabbing the left (−1) / right (+1) rail; 0 = none. */
+  grabRail: number;
 }
 
 export function makeIntent(): SurferIntent {
@@ -68,6 +74,9 @@ export function makeIntent(): SurferIntent {
     weight: 0,
     lean: 0,
     kickOut: false,
+    pump: false,
+    handDrag: false,
+    grabRail: 0,
   };
 }
 
@@ -81,5 +90,6 @@ export type Outcome =
   | 'pearl'
   | 'lip'
   | 'pitched'
+  | 'spinOut'
   | 'kickOut'
   | 'rideOver';
