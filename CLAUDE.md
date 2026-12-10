@@ -1,7 +1,7 @@
 # FPV SURF — first-person surfing game
 
 - **Spec:** `docs/GAME_SPEC.md` is the source of truth. Read the relevant sections before any work.
-- **Current phase:** Phase 1c (whitewater, barrel interior, final water shading), then Phase 1 sign-off. Phase 2 moved on by owner 2026-12-08 without the 5-minute acceptance test (unverified, see DECISIONS). Phase 0 approved 2026-12-04.
+- **Current phase:** Phase 3 (riding). Phase 1 signed off by owner 2026-12-10 on headless evidence (barrel not yet flown by hand). Phase 2 moved on by owner 2026-12-08 without the 5-minute acceptance test (unverified, see DECISIONS). Phase 0 approved 2026-12-04.
 - **Stack:** Vite + TypeScript (strict) + Three.js. `npm run dev` to run; `npx tsc --noEmit` must pass before you say anything is done.
 - **Working rules:**
   - One phase at a time. Don't start the next phase without my approval.
