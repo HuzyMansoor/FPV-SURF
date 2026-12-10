@@ -21,7 +21,8 @@ export class ManeuverOverlay {
   }
 
   update(rec: RideRecorder, visible: boolean): void {
-    const on = visible && maneuverConfig.values.overlay;
+    const f0 = rec.live;
+    const on = visible && maneuverConfig.values.overlay && (f0.state === 'riding' || f0.state === 'popUp' || rec.current !== null);
     this.el.classList.toggle('hidden', !on);
     if (!on) return;
     const f = rec.live;
